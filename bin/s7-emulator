@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Local S7 app-development AVD. Never selects a physical ADB device."""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import time
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+WORK = ROOT / '.local/android-emulator'
+SDK = WORK / 'sdk'
+AVDS = WORK / 'avd'
+NAME = 'GVS_S7_API_27'
+SERIAL = 'emulator-5580'
+ENV = dict(os.environ, ANDROID_HOME=str(SDK), ANDROID_SDK_ROOT=str(SDK),
+           ANDROID_AVD_HOME=str(AVDS), ANDROID_EMULATOR_HOME=str(WORK / 'home'))
+ADB = shutil.which('adb')
+
+
+def setup():
+    if os.uname().machine != 'arm64' or sys.platform != 'darwin':
+        sys.exit('This pinned setup is for Apple Silicon macOS.')
+    if not ADB:
+        sys.exit('Install Android platform tools first; adb is required.')
+    downloads = WORK / 'downloads'
+    downloads.mkdir(parents=True, exist_ok=True)
+    packages = [
+        ('emulator-darwin_aarch64-16740729.zip', 'emulator.zip',
+         '6c5e61b873e11c7d1d08683bea089f762baee070', SDK, 'emulator/emulator'),
+        ('sys-img/android/arm64-v8a-27_r02.zip', 'arm64-v8a-27_r02.zip',
+         'e014473ac510cc9d8e9b412826332923277fa827',
+         SDK / 'system-images/android-27/default', 'arm64-v8a/system.img'),
+    ]
+    for remote, filename, digest, dest, marker in packages:
+        path = downloads / filename
+        if not path.exists():
+            subprocess.run(['curl', '-fLsS', '--retry', '3', '--max-time', '600',
+                            'https://dl.google.com/android/repository/' + remote,
+                            '-o', str(path)], check=True)
+        with path.open('rb') as stream:
+            sha = hashlib.sha1()
+            for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+                sha.update(chunk)
+        if sha.hexdigest() != digest:
+            sys.exit(f'Checksum mismatch: {path}; retain/remove the incomplete download before retrying.')
+        if not (dest / marker).exists():
+            with zipfile.ZipFile(path) as archive:
+                archive.extractall(dest)
+                for item in archive.infolist():
+                    mode = item.external_attr >> 16
+                    if mode & 0o111:
+                        (dest / item.filename).chmod(mode & 0o777)
+    platform_tools = SDK / 'platform-tools'
+    if not platform_tools.exists():
+        platform_tools.symlink_to(Path(ADB).resolve().parent, target_is_directory=True)
+    avd = AVDS / (NAME + '.avd')
+    avd.mkdir(parents=True, exist_ok=True)
+    (WORK / 'home').mkdir(exist_ok=True)
+    (AVDS / (NAME + '.ini')).write_text(
+        f'avd.ini.encoding=UTF-8\npath={avd}\ntarget=android-27\n')
+    if not (avd / 'config.ini').exists():
+        shutil.copyfile(ROOT / 'tools/s7-emulator.ini', avd / 'config.ini')
+    print(f'{NAME} is configured. Run ./bin/s7-emulator start')
+
+
+def adb(*args, check=True):
+    if not ADB:
+        sys.exit('adb is required (reuse the installed Android platform tools).')
+    return subprocess.run([ADB, '-s', SERIAL, *args], check=check)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('command', choices=['setup', 'start', 'stop', 'status', 'adb', 'install', 'launch'])
+    parser.add_argument('args', nargs=argparse.REMAINDER)
+    opt = parser.parse_args()
+    if opt.command == 'setup':
+        setup()
+    elif opt.command == 'start':
+        emulator = SDK / 'emulator/emulator'
+        if not emulator.exists():
+            sys.exit('Emulator not installed; see docs/android-emulator.md.')
+        if not ADB:
+            sys.exit('adb is required.')
+        check = subprocess.run([ADB, '-s', SERIAL, 'get-state'], capture_output=True, text=True)
+        if check.stdout.strip() == 'device':
+            print(f'{SERIAL} is already running.')
+            return
+        WORK.mkdir(parents=True, exist_ok=True)
+        with (WORK / 'emulator.log').open('ab') as log:
+            process = subprocess.Popen([str(emulator), '-avd', NAME, '-port', '5580',
+                              '-no-boot-anim', '-no-snapshot', '-no-audio', '-gpu', 'host',
+                              *opt.args], env=ENV, stdout=log, stderr=subprocess.STDOUT,
+                             start_new_session=True)
+        print(f'Starting {NAME}; log: {WORK / "emulator.log"}', flush=True)
+        for _ in range(120):
+            if process.poll() is not None:
+                sys.exit(f'Emulator exited ({process.returncode}); inspect .local/android-emulator/emulator.log.')
+            result = subprocess.run([ADB, '-s', SERIAL, 'shell', 'getprop', 'sys.boot_completed'],
+                                    capture_output=True, text=True, timeout=10)
+            if result.stdout.strip() == '1':
+                adb('shell', 'input', 'keyevent', '82')
+                print(f'Ready: {SERIAL}')
+                return
+            time.sleep(1)
+        sys.exit('Boot did not complete within 120 seconds. Inspect .local/android-emulator/emulator.log.')
+    elif opt.command == 'stop':
+        adb('emu', 'kill')
+        for _ in range(30):
+            result = subprocess.run([ADB, '-s', SERIAL, 'get-state'],
+                                    capture_output=True, text=True)
+            if result.stdout.strip() != 'device':
+                return
+            time.sleep(0.5)
+        sys.exit('Emulator is still shutting down; inspect the log before restarting.')
+    elif opt.command == 'status':
+        adb('get-state')
+        adb('shell', 'getprop', 'ro.build.version.release')
+        adb('shell', 'getprop', 'ro.product.cpu.abilist')
+        adb('shell', 'wm', 'size')
+        adb('shell', 'wm', 'density')
+    elif opt.command == 'install':
+        if len(opt.args) != 1:
+            parser.error('install requires an APK path')
+        adb('install', '-r', opt.args[0])
+    elif opt.command == 'launch':
+        if len(opt.args) != 1:
+            parser.error('launch requires a package/activity component')
+        flags = ['--ez', 'interaction_test', 'true']
+        if opt.args[0].startswith('org.example.dahoam/'):
+            flags = ['--ez', 'interaction_test', 'false']
+            flags += ['--ez', 'mock_knx', 'true', '--ez', 'mock_ha', 'false']
+        adb('shell', 'am', 'start', '-S', '-n', opt.args[0], *flags)
+    else:
+        adb(*opt.args)
+
+
+if __name__ == '__main__':
+    main()

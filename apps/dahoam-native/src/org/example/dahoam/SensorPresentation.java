@@ -1,0 +1,78 @@
+package org.example.dahoam;
+import org.json.*;
+import java.time.*;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+final class SensorPresentation {
+    static boolean available(JSONObject state) {
+        return state!=null&&!Arrays.asList("unknown", "unavailable", "").contains(state.optString("state"));
+    }
+
+    static String decimal(double value, int precision) {
+        if (!Double.isFinite(value)) return "—";
+        return java.math.BigDecimal.valueOf(value).setScale(Math.max(0, Math.min(4, precision)), java.math.RoundingMode.HALF_UP)
+                .stripTrailingZeros().toPlainString().replace('.', ',');
+    }
+
+    static String value(String entity, JSONObject state) {
+        if (!available(state)) return state==null?"Nicht verfügbar":StateLabels.display(state.optString("state"));
+        JSONObject a=HaCommands.attrs(state);
+        String raw=state.optString("state"), kind=a.optString("device_class");
+        if (EntitySync.domain(entity).equals("binary_sensor")) {
+            if (!Arrays.asList("on", "off").contains(raw)) return StateLabels.display(raw);
+            boolean on=raw.equals("on");
+            switch (kind) {
+                case "door":
+                case "garage_door":
+                case "window":
+                case "opening":
+                    return on?"Geöffnet":"Geschlossen";
+                case "motion":
+                case "moving":
+                    return on?"Bewegung erkannt":"Keine Bewegung";
+                case "occupancy":
+                case "presence":
+                    return on?"Anwesend":"Abwesend";
+                case "connectivity":
+                    return on?"Verbunden":"Getrennt";
+                case "plug":
+                    return on?"Eingesteckt":"Ausgesteckt";
+                case "battery":
+                    return on?"Batterie niedrig":"Batterie in Ordnung";
+                case "problem":
+                case "smoke":
+                case "gas":
+                case "moisture":
+                case "safety":
+                case "tamper":
+                    return on?"Warnung":"In Ordnung";
+                case "running":
+                    return on?"Läuft":"Gestoppt";
+                default:
+                    return StateLabels.display(raw);
+            }
+        }
+        if (kind.equals("timestamp")) {
+            try {
+                return OffsetDateTime.parse(raw).atZoneSameInstant(ZoneId.systemDefault())
+                        .format(DateTimeFormatter.ofPattern("dd.MM.yyyy · HH:mm", Locale.GERMAN));
+            } catch (Exception ignored) {
+                return raw;
+            }
+        }
+        double n=ChartData.numeric(raw);
+        String value=Double.isFinite(n)?decimal(n, a.optInt("suggested_display_precision", 2)):StateLabels.display(raw);
+        String unit=a.optString("unit_of_measurement");
+        return value+(unit.isEmpty()?"":" "+unit);
+    }
+
+    static String updated(JSONObject state) {
+        if (state==null||state.optString("last_updated").isEmpty()) return "Aktualisierungszeit nicht gemeldet";
+        try {
+            return "Aktualisiert · "+OffsetDateTime.parse(state.optString("last_updated")).atZoneSameInstant(ZoneId.systemDefault())
+                    .format(DateTimeFormatter.ofPattern("dd.MM. · HH:mm:ss", Locale.GERMAN));
+        } catch (Exception invalid) {
+            return "Aktualisierungszeit nicht lesbar";
+        }
+    }
+}

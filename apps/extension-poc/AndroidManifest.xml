@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.example.s7extension">
+ <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="27"/>
+ <application android:label="S7 Erweiterung PoC" android:theme="@style/ProbeTheme" android:allowBackup="false" android:debuggable="true">
+  <activity android:name="org.example.dahoam.ExtensionActivity" android:screenOrientation="landscape" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+ </application>
+</manifest>

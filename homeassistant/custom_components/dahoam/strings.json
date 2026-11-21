@@ -1,0 +1,85 @@
+{
+  "title": "GVS Hass Companion",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a GVS panel",
+        "description": "Name this panel. Enter its address if you know it; you can also add it later. Home Assistant discovers GVS devices on your network.",
+        "data": {
+          "name": "Panel name",
+          "host": "Panel IP address or hostname (optional)",
+          "copy_from": "Copy settings from",
+          "allow_non_admin": "Allow a non-admin panel login"
+        },
+        "data_description": {
+          "copy_from": "Copies entities, custom cards, mappings and doorbell settings. Set panel access separately for the new panel.",
+          "host": "Used to install and update the app over network ADB. Network ADB must be enabled on the panel.",
+          "allow_non_admin": "Optional. By default any Home Assistant administrator can connect to this profile."
+        }
+      },
+      "discovery_confirm": {
+        "title": "GVS device found",
+        "description": "Home Assistant found a GVS device at **{host}**. Add a panel configuration for it? No app is installed yet. The connection check must confirm a supported S7 before installation.",
+        "data": {
+          "name": "Panel name",
+          "copy_from": "Copy settings from",
+          "allow_non_admin": "Allow a non-admin panel login"
+        },
+        "data_description": {
+          "copy_from": "Copies entities, custom cards, mappings and doorbell settings. Set panel access separately for the new panel.",
+          "allow_non_admin": "Optional. By default any Home Assistant administrator can connect to this profile."
+        }
+      },
+      "non_admin": {
+        "title": "Allow a non-admin panel login",
+        "description": "Choose a regular Home Assistant user, then sign in as that user on the panel. Administrators can always connect.",
+        "data": {
+          "user_id": "Home Assistant user"
+        }
+      }
+    },
+    "error": {
+      "profile_unavailable": "The panel to copy is unavailable. Select a loaded panel configuration.",
+      "invalid_host": "Enter an IP address or hostname, without a URL or port.",
+      "invalid_panel_user": "Choose an active non-admin Home Assistant user."
+    },
+    "create_entry": {
+      "default": "**{panel}** is added. Finish setup on the **[Panels page](/dahoam)**: install the panel app, sign in on the panel and choose what it shows."
+    },
+    "flow_title": "GVS device ({host})",
+    "abort": {
+      "already_configured": "This panel is already set up. Its address was updated if it changed."
+    }
+  },
+  "options": {
+    "abort": {
+      "settings_on_panel_page": "**[Open panel settings for {panel}]({url})**\n\nView status and finish setup, choose entities and custom cards, configure KNX and the doorbell, or manage installation and panel access. All settings are on this panel page, also linked from the panel’s device page."
+    }
+  },
+  "issues": {
+    "ets_project_missing": {
+      "title": "ETS project needed for local KNX features",
+      "description": "KNX mappings and the doorbell trigger need the project. Open the panel's **KNX → ETS project** settings and import your `.knxproj`."
+    },
+    "knx_not_loaded": {
+      "title": "KNX integration unavailable",
+      "description": "KNX mappings compare against Home Assistant's KNX integration. Set it up or fix its errors, then the companion rechecks automatically."
+    },
+    "s7_not_found": {
+      "title": "{panel}: S7 not found in the ETS project",
+      "description": "The imported ETS project contains no GVS S7 matching this panel's KNX module. Import the correct project under **KNX → ETS project**."
+    },
+    "s7_device_ambiguous": {
+      "title": "{panel}: choose the S7 in the ETS project",
+      "description": "The ETS project contains several GVS S7 devices. Open **KNX → S7 device** and choose the one this panel is."
+    },
+    "approvals_invalid": {
+      "title": "{panel}: {count} KNX mapping(s) no longer match",
+      "description": "The ETS project or HA KNX configuration changed, so these approvals no longer match and are not applied: {entities}. Review them under **KNX → Mappings**. Scene mappings also need the ETS project imported under **KNX → ETS project**."
+    },
+    "installation_attention": {
+      "title": "{panel}: panel installation needs attention",
+      "description": "An installation or recovery on the panel did not finish. Open **Maintenance** and use **Reconnect to installation** or **Retry recovery** before starting another operation."
+    }
+  }
+}

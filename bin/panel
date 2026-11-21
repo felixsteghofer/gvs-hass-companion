@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+: "${GVS_ADB_SERIAL:?Set GVS_ADB_SERIAL to the panel host and ADB port}"
+device="$GVS_ADB_SERIAL"
+case "${1:-open}" in
+  connect) exec adb connect "$device" ;;
+  open) exec adb -s "$device" shell am start -n org.example.nextfloor/.MainActivity ;;
+  gvs) exec adb -s "$device" shell monkey -p com.gvs.touchpanel -c android.intent.category.LAUNCHER 1 ;;
+  *) printf 'Usage: %s [connect|open|gvs]\n' "$0" >&2; exit 2 ;;
+esac

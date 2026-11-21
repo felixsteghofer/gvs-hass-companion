@@ -1,0 +1,18 @@
+<resources>
+ <style name="DahoamLight" parent="android:style/Theme.Material.Light.NoActionBar">
+  <item name="android:windowDisablePreview">true</item><item name="android:windowBackground">#f8f9fb</item><item name="android:colorAccent">#009fc7</item><item name="android:textSize">19sp</item>
+ </style>
+ <style name="DahoamDark" parent="android:style/Theme.Material.NoActionBar">
+  <item name="android:windowDisablePreview">true</item><item name="android:windowBackground">#141a21</item><item name="android:colorAccent">#4bc5df</item><item name="android:textSize">19sp</item>
+ </style>
+ <style name="DahoamLightSettingsDialog" parent="android:style/Theme.Material.Light.Dialog.Alert">
+  <item name="android:colorBackground">#ffffff</item><item name="android:colorBackgroundFloating">#ffffff</item>
+  <item name="android:textColorPrimary">#22272e</item><item name="android:textColorSecondary">#717981</item>
+  <item name="android:colorAccent">#009fc7</item><item name="android:colorControlNormal">#717981</item><item name="android:colorControlActivated">#009fc7</item>
+ </style>
+ <style name="DahoamDarkSettingsDialog" parent="android:style/Theme.Material.Dialog.Alert">
+  <item name="android:colorBackground">#202934</item><item name="android:colorBackgroundFloating">#202934</item>
+  <item name="android:textColorPrimary">#f0f4f8</item><item name="android:textColorSecondary">#aab8c5</item>
+  <item name="android:colorAccent">#4bc5df</item><item name="android:colorControlNormal">#aab8c5</item><item name="android:colorControlActivated">#4bc5df</item>
+ </style>
+</resources>

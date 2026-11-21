@@ -1,0 +1,159 @@
+"""Panel-local settings mirrored as Home Assistant configuration entities.
+
+The panel app owns these settings. It reports them with ``dahoam/settings/sync``
+(about every 30 s, right after a local change, and after applying HA's request) and
+receives the changes HA wants applied. HA keeps the reported values in memory, so the
+entities are unavailable while the panel is offline. Only a fixed set of keys is
+accepted in either direction; values are validated here and again by the panel's own
+settings validators. Sessions that never synced settings (older apps) are never sent
+the ``settings`` event, which those apps would reject.
+"""
+import logging
+import time
+
+import probatio as vol
+from homeassistant.components import websocket_api
+from homeassistant.core import callback
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+
+from .const import DOMAIN
+
+_LOGGER = logging.getLogger(__name__)
+FRESH = 90  # seconds without a report before the mirrored values count as stale
+MAX_MISSES = 3  # reports that still disagree before HA drops a pending change
+
+TIMEOUTS = {0: "Never", 30: "30 seconds", 60: "1 minute", 120: "2 minutes", 300: "5 minutes",
+            600: "10 minutes", 1800: "30 minutes", 3600: "1 hour"}
+SENSITIVITY = {"low": "Low", "normal": "Normal", "high": "High"}
+
+# key: (platform, name, icon, spec). spec: switch -> None; number -> (min, max, step, unit);
+# select -> {value: label}.
+SETTINGS = {
+    "display.timeout_seconds": ("select", "Screen timeout", "mdi:timer-outline", TIMEOUTS),
+    "display.wake_on_approach": ("switch", "Wake on approach", "mdi:motion-sensor", None),
+    "display.sensitivity": ("select", "Approach sensitivity", "mdi:signal-distance-variant", SENSITIVITY),
+    "appearance.dark_mode": ("switch", "Dark theme", "mdi:theme-light-dark", None),
+    "rotary.reverse": ("switch", "Reverse rotary direction", "mdi:rotate-left", None),
+    "rotary.counts_per_step": ("select", "Rotary counts per step", "mdi:knob", {1: "1", 2: "2", 4: "4", 8: "8"}),
+    "rotary.step_multiplier": ("select", "Rotary step size", "mdi:knob", {1: "1×", 2: "2×", 5: "5×"}),
+    "lighting.indicators": ("switch", "Default button lighting", "mdi:gesture-tap-button", None),
+    "lighting.ambient": ("switch", "Default ambient ring lighting", "mdi:circle-outline", None),
+    "lighting.follow_state": ("switch", "Button lights show device state", "mdi:list-status", None),
+    "lighting.night": ("switch", "Night dimming", "mdi:weather-night", None),
+    "lighting.brightness": ("number", "LED brightness", "mdi:brightness-6", (0, 100, 1, "%")),
+    "lighting.night_brightness": ("number", "LED night brightness", "mdi:brightness-4", (0, 100, 1, "%")),
+    "lighting.standby_brightness": ("number", "LED standby brightness", "mdi:brightness-3", (0, 100, 1, "%")),
+    "lighting.night_start": ("number", "Night dimming starts", "mdi:clock-start", (0, 23, 1, "h")),
+    "lighting.night_end": ("number", "Night dimming ends", "mdi:clock-end", (0, 23, 1, "h")),
+}
+
+
+def settings_signal(entry_id):
+    return f"dahoam_settings_{entry_id}"
+
+
+def valid(key, value):
+    """True if ``value`` is acceptable for ``key`` (the panel validates again)."""
+    if key not in SETTINGS:
+        return False
+    platform, _, _, spec = SETTINGS[key]
+    if platform == "switch":
+        return isinstance(value, bool)
+    if isinstance(value, bool):
+        return False
+    if platform == "number":
+        low, high, _, _ = spec
+        return isinstance(value, (int, float)) and value == int(value) and low <= value <= high
+    if key == "display.timeout_seconds":
+        # The panel accepts 0 or 15–3600 s; values set on the panel itself may not be in the list.
+        return isinstance(value, int) and (value == 0 or 15 <= value <= 3600)
+    return value in spec
+
+
+class PanelSettings:
+    """Reported panel values plus changes HA asked for, for one panel profile."""
+
+    def __init__(self, hass, panel):
+        self.hass, self.panel = hass, panel
+        self.reported = {}
+        self.pending = {}
+        self.misses = {}
+        self.seen = 0.0
+        self.session = None  # (connection, subscription id) of the app that last synced
+
+    @property
+    def available(self):
+        return bool(self.reported) and time.monotonic() - self.seen < FRESH and self.panel.connected
+
+    def value(self, key):
+        return self.pending.get(key, self.reported.get(key))
+
+    @callback
+    def changed(self):
+        async_dispatcher_send(self.hass, settings_signal(self.panel.entry.entry_id))
+
+    @callback
+    def report(self, connection, subscription, values):
+        """Store reported values; settle or retire pending changes; return what HA still wants."""
+        clean = {k: v for k, v in values.items() if k in SETTINGS}
+        self.reported = clean
+        self.seen = time.monotonic()
+        self.session = (connection, subscription)
+        for key in list(self.pending):
+            if clean.get(key) == self.pending[key]:
+                self.pending.pop(key)
+                self.misses.pop(key, None)
+            else:
+                self.misses[key] = self.misses.get(key, 0) + 1
+                if self.misses[key] > MAX_MISSES:
+                    _LOGGER.warning("Panel %s did not apply %s; keeping its own value", self.panel.entry.title, key)
+                    self.pending.pop(key)
+                    self.misses.pop(key)
+        self.changed()
+        return dict(self.pending)
+
+    @callback
+    def request(self, key, value):
+        """Queue a change from an HA entity and ask the panel to sync now."""
+        if not valid(key, value):
+            raise ValueError(f"Invalid value for {key}")
+        if not self.available:
+            raise ValueError("The panel is not connected")
+        self.pending[key] = value
+        self.misses.pop(key, None)
+        self.changed()
+        self.nudge()
+
+    @callback
+    def nudge(self):
+        connection, subscription = self.session or (None, None)
+        if connection is None or subscription not in getattr(connection, "subscriptions", {}):
+            return
+        try:
+            connection.send_event(subscription, {"kind": "settings"})
+        except Exception:  # A closing socket must never break the entity call.
+            self.session = None
+
+    @callback
+    def disconnect(self):
+        self.session = None
+        self.changed()
+
+
+@websocket_api.websocket_command({vol.Required("type"): "dahoam/settings/sync", vol.Required("profile_id"): str,
+                                  vol.Required("subscription"): int, vol.Required("values"): dict})
+@callback
+def settings_sync(hass, connection, msg):
+    panel = hass.data.get(DOMAIN, {}).get(msg["profile_id"])
+    if panel is None or not panel.permits(connection.user):
+        connection.send_error(msg["id"], "profile_unavailable", "Panel profile is unavailable for this user")
+        return
+    if msg["subscription"] not in connection.subscriptions:
+        connection.send_error(msg["id"], "invalid_subscription", "An active profile subscription is required")
+        return
+    values = {k: v for k, v in msg["values"].items() if valid(k, v)}
+    connection.send_result(msg["id"], {"desired": panel.settings.report(connection, msg["subscription"], values)})
+
+
+def register_settings(hass):
+    websocket_api.async_register_command(hass, settings_sync)

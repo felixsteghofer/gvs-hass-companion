@@ -1,0 +1,121 @@
+"""Mirrored panel settings: validation, sync lifecycle, nudges and entities (synthetic data only)."""
+import asyncio
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+import pytest
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+
+from custom_components.dahoam import Panel
+from custom_components.dahoam.const import DOMAIN
+from custom_components.dahoam.panel_settings import MAX_MISSES, SETTINGS, settings_sync, valid
+from custom_components.dahoam.number import SettingNumber
+from custom_components.dahoam.select import SettingSelect
+from custom_components.dahoam.switch import SettingSwitch
+from test_runtime import Connection
+
+REPORT = {"display.timeout_seconds": 0, "display.wake_on_approach": True, "display.sensitivity": "normal",
+          "appearance.dark_mode": False, "rotary.reverse": False, "rotary.counts_per_step": 1, "rotary.step_multiplier": 1,
+          "lighting.indicators": False, "lighting.ambient": False, "lighting.follow_state": True, "lighting.night": True,
+          "lighting.brightness": 20, "lighting.night_brightness": 5, "lighting.standby_brightness": 2,
+          "lighting.night_start": 22, "lighting.night_end": 7}
+
+
+def test_the_mirrored_keys_match_the_panel_app():
+    import re
+    from pathlib import Path
+    java = (Path(__file__).resolve().parents[2] / "apps/dahoam-native/src/org/example/dahoam/PanelSettings.java").read_text()
+    assert set(re.findall(r'new Key\("([a-z_.]+)"', java)) == set(SETTINGS) == set(REPORT)
+
+
+@pytest.mark.parametrize("key,value,ok", [
+    ("display.timeout_seconds", 120, True), ("display.timeout_seconds", 45, True), ("display.timeout_seconds", 5, False),
+    ("display.timeout_seconds", True, False), ("display.sensitivity", "high", True), ("display.sensitivity", "max", False),
+    ("rotary.counts_per_step", 4, True), ("rotary.counts_per_step", 3, False), ("lighting.brightness", 100, True),
+    ("lighting.brightness", 101, False), ("lighting.brightness", 20.5, False), ("lighting.night_end", 23, True),
+    ("appearance.dark_mode", 1, False), ("unknown.key", 1, False)])
+def test_values_are_validated_per_key(key, value, ok):
+    assert valid(key, value) is ok
+
+
+def setup(hass):
+    panel = Panel(hass, SimpleNamespace(entry_id="p", title="Hall", options={}, data={"user_id": "owner"}))
+    hass.data[DOMAIN] = {"p": panel}
+    user = SimpleNamespace(id="owner", is_admin=False)
+    connection = Connection(user)
+    connection.subscriptions[7] = lambda: None
+    panel._sessions.add(object())  # connected
+    return panel, connection
+
+
+@pytest.mark.asyncio
+async def test_sync_reports_values_and_settles_or_retires_changes(tmp_path):
+    hass = HomeAssistant(str(tmp_path))
+    try:
+        panel, connection = setup(hass)
+        settings_sync(hass, connection, {"id": 1, "profile_id": "p", "subscription": 7, "values": dict(REPORT, **{"evil.key": 1, "lighting.brightness": 500})})
+        assert connection.results[-1][1] == {"desired": {}}
+        assert "evil.key" not in panel.settings.reported and "lighting.brightness" not in panel.settings.reported
+        assert panel.settings.available
+        panel.settings.request("appearance.dark_mode", True)
+        assert connection.events[-1] == (7, {"kind": "settings"}) and panel.settings.value("appearance.dark_mode") is True
+        settings_sync(hass, connection, {"id": 2, "profile_id": "p", "subscription": 7, "values": REPORT})
+        assert connection.results[-1][1] == {"desired": {"appearance.dark_mode": True}}
+        settings_sync(hass, connection, {"id": 3, "profile_id": "p", "subscription": 7, "values": dict(REPORT, **{"appearance.dark_mode": True})})
+        assert connection.results[-1][1] == {"desired": {}} and not panel.settings.pending
+        # A change the panel keeps refusing is dropped after a few reports.
+        panel.settings.request("display.sensitivity", "high")
+        for n in range(MAX_MISSES + 1):
+            settings_sync(hass, connection, {"id": 10 + n, "profile_id": "p", "subscription": 7, "values": REPORT})
+        assert not panel.settings.pending and panel.settings.value("display.sensitivity") == "normal"
+        with pytest.raises(ValueError):
+            panel.settings.request("display.sensitivity", "max")
+        # Without a live subscription or permission, nothing is accepted.
+        settings_sync(hass, connection, {"id": 20, "profile_id": "p", "subscription": 99, "values": REPORT})
+        assert connection.errors[-1][1] == "invalid_subscription"
+        stranger = Connection(SimpleNamespace(id="other", is_admin=False)); stranger.subscriptions[7] = lambda: None
+        settings_sync(hass, stranger, {"id": 21, "profile_id": "p", "subscription": 7, "values": REPORT})
+        assert stranger.errors[-1][1] == "profile_unavailable"
+    finally:
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
+async def test_no_nudge_without_a_synced_session_and_unavailable_when_offline(tmp_path):
+    hass = HomeAssistant(str(tmp_path))
+    try:
+        panel, connection = setup(hass)
+        assert not panel.settings.available
+        with pytest.raises(ValueError, match="not connected"):
+            panel.settings.request("appearance.dark_mode", True)
+        settings_sync(hass, connection, {"id": 1, "profile_id": "p", "subscription": 7, "values": REPORT})
+        connection.subscriptions.clear()  # stream closed: the old app session is gone
+        panel.settings.request("appearance.dark_mode", True)
+        assert connection.events == []
+        panel._sessions.clear()
+        assert not panel.settings.available
+    finally:
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
+async def test_entities_show_and_request_values(tmp_path):
+    hass = HomeAssistant(str(tmp_path))
+    try:
+        panel, connection = setup(hass)
+        dark, brightness, timeout = SettingSwitch(panel, "appearance.dark_mode"), SettingNumber(panel, "lighting.brightness"), SettingSelect(panel, "display.timeout_seconds")
+        assert not dark.available and dark.entity_category == "config"
+        settings_sync(hass, connection, {"id": 1, "profile_id": "p", "subscription": 7, "values": dict(REPORT, **{"display.timeout_seconds": 45})})
+        assert dark.available and dark.is_on is False and brightness.native_value == 20 and brightness.native_unit_of_measurement == "%"
+        assert timeout.current_option == "45 seconds" and "45 seconds" in timeout.options and "Never" in timeout.options
+        await dark.async_turn_on()
+        await brightness.async_set_native_value(35.0)
+        await timeout.async_select_option("5 minutes")
+        assert panel.settings.pending == {"appearance.dark_mode": True, "lighting.brightness": 35, "display.timeout_seconds": 300}
+        assert dark.is_on is True and dark.extra_state_attributes == {"pending": True} and timeout.current_option == "5 minutes"
+        with pytest.raises(HomeAssistantError):
+            await timeout.async_select_option("Forever")
+        assert SettingNumber(panel, "lighting.night_start").native_unit_of_measurement == "h"
+    finally:
+        await hass.async_stop(force=True)

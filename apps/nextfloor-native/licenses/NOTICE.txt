@@ -1,0 +1,12 @@
+NextFloor Native prototype uses these third-party libraries:
+
+OkHttp 3.14.9, Copyright Square, Inc.
+https://github.com/square/okhttp
+Apache License, Version 2.0
+
+Okio 1.17.2, Copyright Square, Inc.
+https://github.com/square/okio
+Apache License, Version 2.0
+
+The Apache license and the public-suffix dataset notice are bundled alongside
+this notice in the APK's assets/licenses directory.

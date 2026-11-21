@@ -1,0 +1,1 @@
+<resources><style name="ProbeTheme" parent="android:style/Theme.Material.Light.NoActionBar"><item name="android:windowDisablePreview">true</item><item name="android:windowBackground">#f8f9fb</item><item name="android:colorAccent">#009fc7</item><item name="android:textSize">19sp</item></style></resources>

@@ -1,0 +1,1229 @@
+package org.example.dahoam;
+
+import android.app.*;
+import android.os.*;
+import android.content.*;
+import android.graphics.Color;
+import android.view.*;
+import android.widget.*;
+import org.json.*;
+import java.io.*;
+import java.util.*;
+
+import static org.example.dahoam.Widgets.*;
+
+/** Home, rooms, floors, device lists and the KNX inventory. */
+abstract class HomeScreens extends DashboardState {
+    void home() {
+        if (config.rooms().length()==0) {
+            addHomeClock(content);
+            empty("Dein Zuhause einrichten", "Etagen und Räume am Tablet anlegen oder aus Home Assistant übernehmen.");
+            content.addView(button(this, "Einrichtung öffnen", ()->go("settings")));
+            return;
+        }
+        boolean editing=layoutEditScope.equals("locations");
+        LocationOrder ordering=locationOrdering();
+        LinearLayout layout=row(this);
+        layout.setGravity(Gravity.TOP);
+        content.addView(layout, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout overview=column(this);
+        LinearLayout.LayoutParams op=new LinearLayout.LayoutParams(dp(this, 250), -2);
+        op.rightMargin=dp(this, 28);
+        layout.addView(overview, op);
+        addHomeClock(overview);
+        TextView hello=text(this, "Dein Zuhause im Blick", 19, TEXT);
+        if (!homeClockShown()&&!layoutEditScope.equals("locations")) {
+            overview.addView(hello);
+            gap(overview, 18);
+        }
+        summary(overview, "Beleuchtung", knx.live()||ha.ready?countOn()+" eingeschaltet":"Status unbekannt", "Gemeldete KNX-Zustände",
+                "lamp", AMBER, ()->{
+            page="devices";
+            if (homeCards().has("active")) openHomeTopic("active");
+            else {
+                filter="Licht";
+                render();
+            }
+        });
+        summary(overview, "Beschattung", countCategory("Beschattung")+" Geräte", "Rollläden & Jalousien", "blinds", BLUE, ()->{
+            page="devices";
+            filter="Beschattung";
+            render();
+        });
+        summary(overview, "Raumklima", countCategory("Raumklima")+" Geräte", "Heizen & Temperatur", "climate", GREEN, ()->{
+            page="devices";
+            filter="Raumklima";
+            render();
+        });
+        if (config.haEntities().length()>0||homeCards().has("energy")) summary(overview, "Energie", "Verbrauch & Erzeugung", "", "energy",
+                GREEN, ()->openHomeTopic("energy"));
+
+        if (editing) for (int i=0;i<overview.getChildCount();i++) if (!(overview.getChildAt(i) instanceof ClockCard)) overview.getChildAt(i)
+                .setOnClickListener(null);
+        LinearLayout floors=column(this);
+        layout.addView(floors, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout floorRow=null;
+        int group=0, shownRooms=0;
+        List<JSONObject> ordered=new ArrayList<>();
+        for (int f=0;f<config.floors().length();f++) ordered.add(config.floors().optJSONObject(f));
+        ordered.add(null);
+        for (JSONObject floor:ordered) {
+            String fid=floor==null?"":floor.optString("id"), floorKey=PanelLayout.location(true, fid);
+            boolean floorShown=floor==null||panelLayout().shown(floorKey);
+            if (!editing&&!floorShown) continue;
+            List<JSONObject> rooms=new ArrayList<>();
+            for (int i=0;i<config.rooms().length();i++) {
+                JSONObject r=config.rooms().optJSONObject(i);
+                if (r.optString("floor").equals(fid)
+                        &&(editing||panelLayout().shown(PanelLayout.location(false, r.optString("id"))))) rooms.add(r);
+            }
+            if (rooms.isEmpty()) continue;
+            if (group++%2==0) {
+                floorRow=row(this);
+                floorRow.setGravity(Gravity.TOP);
+                floors.addView(floorRow, new LinearLayout.LayoutParams(-1, -2));
+            }
+            LinearLayout fc=column(this);
+            fc.setAlpha(floorShown?1:.4f);
+            LinearLayout heading=row(this);
+            heading.addView(text(this, floor==null?"Weitere Räume":floor.optString("name"), 19, TEXT),
+                    new LinearLayout.LayoutParams(0, -2, 1));
+            fc.addView(heading, new LinearLayout.LayoutParams(-1, dp(this, 56)));
+            gap(fc, 16);
+            if (floor!=null) {
+                fc.setContentDescription("Etage: "+fid);
+                ordering.attachLongPress(true, fid, "", floor.optString("name"), fc, ()->enterLayoutEdit("locations"));
+                if (editing) {
+                    fc.setTag(R.id.layout_visibility, floorShown);
+                    fc.setOnClickListener(v->togglePresentation(floorKey));
+                    heading.addView(ordering.attach(true, fid, "", floor.optString("name"), fc, heading));
+                }
+            }
+            LinearLayout rr=null;
+            for (int i=0;i<rooms.size();i++) {
+                if (i%2==0) {
+                    rr=row(this);
+                    fc.addView(rr, new LinearLayout.LayoutParams(-1, -2));
+                }
+                JSONObject r=rooms.get(i);
+                String id=r.optString("id"), key=PanelLayout.location(false, id);
+                boolean shown=panelLayout().shown(key);
+                if (shown&&floorShown) shownRooms++;
+                FrameLayout tile=new FrameLayout(this);
+                tile.setBackground(outline(PANEL, dp(this, 16)));
+                tile.setContentDescription("Raum: "+id);
+                tile.setAlpha(shown?1:.4f);
+                tile.setMinimumHeight(dp(this, 152));
+                LinearLayout c=column(this);
+                c.setGravity(Gravity.CENTER);
+                c.setMinimumHeight(dp(this, 152));
+                c.setPadding(dp(this, 10), dp(this, 16), dp(this, 10), dp(this, 16));
+                tile.addView(c, new FrameLayout.LayoutParams(-1, -2));
+                ordering.attachLongPress(false, id, fid, r.optString("name"), tile, ()->enterLayoutEdit("locations"));
+                if (editing) {
+                    tile.setTag(R.id.layout_visibility, shown);
+                    View grip=ordering.attach(false, id, fid, r.optString("name"), tile, tile);
+                    FrameLayout.LayoutParams pos=new FrameLayout.LayoutParams(dp(this, 48), dp(this, 48), Gravity.TOP|Gravity.RIGHT);
+                    pos.topMargin=pos.rightMargin=dp(this, 8);
+                    tile.addView(grip, pos);
+                }
+                c.addView(Icons.view(this, Icons.room(r.optString("icon"), r.optString("name")), BLUE, 32, false));
+                gap(c, 12);
+                TextView title=text(this, r.optString("name"), 14, TEXT);
+                title.setGravity(Gravity.CENTER);
+                c.addView(title);
+                gap(c, 7);
+                TextView subtitle=text(this, roomStatus(id), 11, MUTED);
+                homeRoomLabels.put(id, subtitle);
+                subtitle.setGravity(Gravity.CENTER);
+                c.addView(subtitle);
+                tile.setOnClickListener(v->{
+                    if (editing) togglePresentation(key);
+                    else {
+                        layoutEditScope="";
+                        room=id;
+                        page="room";
+                        displayOffset=0;
+                        render();
+                    }
+                });
+                addCard(rr, tile);
+            }
+            if (rr!=null) completeRow(rr, 2);
+            LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(0, -2, 1);
+            fp.rightMargin=dp(this, 18);
+            fp.bottomMargin=dp(this, 24);
+            floorRow.addView(fc, fp);
+        }
+        if (floorRow!=null) completeRow(floorRow, 2);
+        if (shownRooms==0&&!editing) {
+            content.addView(button(this, "Räume bearbeiten", ()->enterLayoutEdit("locations")));
+        }
+        int unassigned=homeCards().in("unassigned").size();
+        for (String uid:roomIds("")) if (mappedOwner(uid).isEmpty()) unassigned++;
+        if (unassigned>0) {
+            gap(content, 20);
+            content.addView(button(this, "Geräte ohne Raum · "+unassigned, ()->openHomeTopic("unassigned")));
+        }
+    }
+
+    int floorRoomCount(String fid) {
+        int n=0;
+        for (int i=0;i<config.rooms().length();i++) if (config.rooms().optJSONObject(i).optString("floor").equals(fid)) n++;
+        return n;
+    }
+
+    private void summary(LinearLayout parent, String title, String value, String caption, String icon, int color, Runnable action) {
+        LinearLayout c=card(this);
+        c.setContentDescription("Zuhause: "+title);
+        c.setPadding(dp(this, 16), dp(this, 16), dp(this, 16), dp(this, 16));
+        LinearLayout line=row(this);
+        line.addView(Icons.view(this, icon, color, 42, true));
+        LinearLayout labels=column(this);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0, -2, 1);
+        lp.leftMargin=dp(this, 14);
+        line.addView(labels, lp);
+        labels.addView(text(this, title, 15, TEXT));
+        gap(labels, 6);
+        TextView valueLabel=text(this, value, 13, MUTED);
+        labels.addView(valueLabel);
+        homeSummaryLabels.put(icon, valueLabel);
+        c.addView(line);
+        c.setOnClickListener(v->action.run());
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1, -2);
+        p.bottomMargin=dp(this, 12);
+        parent.addView(c, p);
+    }
+
+    private void setLabel(TextView view, String value) {
+        if (view!=null&&!value.contentEquals(view.getText())) view.setText(value);
+    }
+
+    void refreshHomeLabels() {
+        long started=SystemClock.elapsedRealtime();
+        renderVisible=null;
+        renderOwners=null;
+        renderRoomCounts=null;
+        renderRoomStatus=null;
+        for (Map.Entry<String, TextView> e:homeRoomLabels.entrySet()) setLabel(e.getValue(), roomStatus(e.getKey()));
+        setLabel(homeSummaryLabels.get("lamp"), knx.live()||ha.ready?countOn()+" eingeschaltet":"Status unbekannt");
+        setLabel(homeSummaryLabels.get("blinds"), countCategory("Beschattung")+" Geräte");
+        setLabel(homeSummaryLabels.get("climate"), countCategory("Raumklima")+" Geräte");
+        setLabel(badge, (knx.mock?(knx.live()?"KNX · SIMULATION · online":"KNX · SIMULATION · offline")
+                :(knx.live()?"● KNX verbunden":"○ KNX offline"))+(knx.interactionTest?" · Testmodus":"")+(ha.ready
+                ?(ha.mock?"   HA · SIMULATION":"   HA live"):"   HA offline"));
+        badge.setTextColor(knx.live()?CYAN:MUTED);
+        if (getIntent().getBooleanExtra("profile_ui", false)) android.util.Log.i("DahoamUi",
+                "home_refresh_ms="+(SystemClock.elapsedRealtime()-started));
+    }
+
+    private String roomStatus(String rid) {
+        requestHomeStats();
+        return homeStats.status.containsKey(rid)?homeStats.status.get(rid):homeStats.rooms.getOrDefault(rid, 0)+" Geräte";
+    }
+
+    String mappedOwner(String uid) {
+        if (renderOwners==null) {
+            renderOwners=new HashMap<>();
+            Iterator<String> keys=config.haEntities().keys();
+            while (keys.hasNext()) {
+                String entity=keys.next(), object=entityModel(entity).optString("knx_uid");
+                if (!object.isEmpty()) renderOwners.put(object, entity);
+            }
+        }
+        String entity=renderOwners.get(uid);
+        return entity==null?"":entity;
+    }
+
+    List<String> visibleKnxIds() {
+        if (renderVisible==null) {
+            renderVisible=new ArrayList<>();
+            for (String id:knx.ids()) if (KnxSlots.visible(KnxChannels.display(config, knx.metadata(id), id), config.binding(id),
+                    !mappedOwner(id).isEmpty(), config.data.optBoolean("show_unnamed_knx"))) renderVisible.add(id);
+        }
+        return renderVisible;
+    }
+
+    int unnamedKnxCount() {
+        int count=0;
+        for (String id:knx.ids()) if (!KnxSlots.visible(KnxChannels.display(config, knx.metadata(id), id), config.binding(id),
+                !mappedOwner(id).isEmpty(), false)) count++;
+        return count;
+    }
+
+    void toggleUnnamedKnx() {
+        try {
+            config.data.put("show_unnamed_knx", !config.data.optBoolean("show_unnamed_knx"));
+            save();
+            render();
+        } catch (Exception e) {
+            message("Ansicht konnte nicht gespeichert werden");
+        }
+    }
+
+    private int countOn() {
+        requestHomeStats();
+        return homeStats.on;
+    }
+
+    private int countCategory(String c) {
+        requestHomeStats();
+        return c.equals("Beschattung")?homeStats.covers:homeStats.climate;
+    }
+
+    List<String> roomIds(String room) {
+        List<String> ids=new ArrayList<>();
+        for (String id:visibleKnxIds()) if (config.binding(id).optString("room").equals(room)&&panelLayout()
+                .shown(panelKnxKey(id))) ids.add(id);
+        return ids;
+    }
+
+    private boolean editingDevices(String scope) {
+        return layoutEditScope.equals("devices:"+scope);
+    }
+
+    void finishLayoutEdit() {
+        long began=SystemClock.elapsedRealtime();
+        handler.removeCallbacks(refreshPage);
+        refreshQueued=false;
+        layoutEditScope="";
+        render();
+        android.util.Log.i("DahoamOrder", "stage=finish ui_ms="+(SystemClock.elapsedRealtime()-began));
+    }
+
+    void enterLayoutEdit(String scope) {
+        handler.removeCallbacks(refreshPage);
+        refreshQueued=false;
+        layoutEditScope=scope;
+        modal=false;
+        render();
+    }
+
+    void togglePresentation(String key) {
+        try {
+            if (savePanelLayout(panelLayout().visibility(key, !panelLayout().shown(key)))) render();
+        } catch (Exception error) {
+            message("Sichtbarkeit konnte nicht gespeichert werden");
+        }
+    }
+
+    LocationOrder locationOrdering() {
+        if (layoutOrdering!=null) layoutOrdering.close();
+        LocationOrder result=new LocationOrder(scrollView, new LocationOrder.Host() {
+            public boolean move(boolean floor, String source, String target, boolean after) {
+                try {
+                    long began=SystemClock.elapsedRealtime();
+                    if (!config.moveLocation(floor, source, target, after)) return false;
+                    modelRevision++;
+                    PresentationPatch patch=PresentationPatch.order(floor, config.data.getJSONArray(floor?"floors":"rooms"));
+                    persistPresentation(patch, config.data.opt(patch.section));
+                    android.util.Log.i("DahoamOrder", "stage=apply kind="+patch.section+" ui_ms="+(SystemClock.elapsedRealtime()-began));
+                    return true;
+                } catch (Exception error) {
+                    message("Reihenfolge konnte nicht gespeichert werden");
+                    return false;
+                }
+            }
+            public void busy(boolean active) {
+                modal=active;
+            }
+            public void refresh() {
+                render();
+            }
+        });
+        layoutOrdering=result;
+        return result;
+    }
+
+    PanelLayout panelLayout() {
+        JSONObject prefs=config.data.optJSONObject("panel_layout");
+        if (cachedPanelLayout==null||cachedPanelPrefs!=prefs) {
+            cachedPanelPrefs=prefs;
+            cachedPanelLayout=new PanelLayout(prefs);
+        }
+        return cachedPanelLayout;
+    }
+
+    private String panelKey(JSONObject card) {
+        return card.has("knx_only")?panelKnxKey(card.optString("knx_only")):card.optString("entity_id")
+                .isEmpty()?PanelLayout.card(card):PanelLayout.entity(card.optString("entity_id"));
+    }
+
+    String panelKnxKey(String uid) {
+        String owner=mappedOwner(uid);
+        return owner.isEmpty()?PanelLayout.knx(uid):PanelLayout.entity(owner);
+    }
+
+    boolean panelShown(JSONObject card) {
+        String entity=card.optString("entity_id");
+        return (entity.isEmpty()||!entityModel(entity).optBoolean("hidden"))&&panelLayout().shown(panelKey(card));
+    }
+
+    boolean savePanelLayout(JSONObject prefs) {
+        long began=SystemClock.elapsedRealtime();
+        try {
+            PresentationPatch patch=PresentationPatch.layout(prefs);
+            config.presentation("panel_layout", prefs);
+            modelRevision++;
+            persistPresentation(patch, prefs);
+            android.util.Log.i("DahoamOrder", "stage=apply kind=panel_layout ui_ms="+(SystemClock.elapsedRealtime()-began));
+            return true;
+        } catch (Exception error) {
+            message("Touchpanel-Ansicht konnte nicht gespeichert werden");
+            return false;
+        }
+    }
+
+    void persistPresentation(PresentationPatch patch, Object expected) {
+        modelWorker.execute(()->{
+            long began=SystemClock.elapsedRealtime();
+            try {
+                synchronized (store) {
+                    if (patch.current(config)!=expected) return;
+                    JSONObject latest;
+                    try {
+                        latest=store.read("config.json");
+                    } catch (FileNotFoundException missing) {
+                        latest=Config.empty().data;
+                    }
+                    patch.apply(latest);
+                    Config.validate(latest);
+                    store.write("config.json", latest);
+                }
+                android.util.Log.i("DahoamOrder", "stage=persist kind="+patch.section+" worker_ms="+(SystemClock.elapsedRealtime()-began));
+            } catch (Exception error) {
+                android.util.Log.w("DahoamOrder", "Presentation save failed: "+error.getClass().getSimpleName());
+                handler.post(()->{
+                    if (!isDestroyed()) message("Änderung konnte nicht gespeichert werden. Bitte erneut speichern.");
+                });
+            }
+        });
+    }
+
+    void roomView() {
+        LinearLayout links=row(this);
+        links.addView(button(this, "‹ Alle Räume", ()->go("home")));
+        links.addView(button(this, "Raum bearbeiten", ()->editRoom(room)));
+        content.addView(links);
+        gap(content, 12);
+        renderRoomDevices();
+    }
+
+    private void renderRoomDevices() {
+        boolean editing=editingDevices(room);
+        List<JSONObject> cards=new ArrayList<>();
+        if (PanelCards.room(config, room)&&(editing||panelShown(PanelCards.card()))) cards.add(PanelCards.card());
+        for (JSONObject custom:RoomLighting.in(config, room, false)) if (editing||panelShown(custom)) cards.add(custom);
+        for (String uid:visibleKnxIds()) if (config.binding(uid).optString("room").equals(room)
+                &&(editing||panelLayout().shown(panelKnxKey(uid)))&&mappedOwner(uid).isEmpty()) cards.add(data("knx_only", uid));
+        for (JSONObject card:homeCards().in("room:"+room)) {
+            conditionEntities.addAll(DashboardImport.dependencies(card));
+            if ((editing||panelShown(card))&&(editing||DashboardImport.visible(card, ha.states))) cards.add(card);
+        }
+        List<String> sections=Arrays.asList("Beleuchtung", "Beschattung", "Raumklima", "Medien", "Roboter", "Kameras", "Schalter",
+                "Aktionen", "Einstellungen", "Informationen", "Verläufe");
+        cards.sort(Comparator.comparingInt(card->{
+            String category=card.has("knx_only")?Capabilities.category(knx.metadata(card.optString("knx_only"))
+                    .optString("ofun")):homeSection(card);
+            if (category.equals("Licht")) category="Beleuchtung";
+            if (category.equals("Szenen")) category="Aktionen";
+            int index=sections.indexOf(category);
+            return index<0?sections.size():index;
+        }));
+        renderOrderedDevices(cards, room);
+    }
+
+    private void renderOrderedDevices(List<JSONObject> cards, String scope) {
+        boolean editing=editingDevices(scope);
+        Set<String> unique=new LinkedHashSet<>();
+        for (JSONObject card:cards) unique.add(panelKey(card));
+        List<String> defaults=new ArrayList<>(unique);
+        List<String> ordered=panelLayout().order(scope, defaults);
+        Map<String, Integer> ranks=new HashMap<>();
+        for (int i=0;i<ordered.size();i++) ranks.put(ordered.get(i), i);
+        cards.sort(Comparator.comparingInt(card->ranks.get(panelKey(card))));
+        if (cards.isEmpty()) {
+            empty("Keine Geräte in dieser Ansicht", "Unter Einstellungen → Geräte kannst du Geräte anzeigen und als Favoriten markieren.");
+            content.addView(button(this, "Geräte bearbeiten", ()->enterLayoutEdit("devices:"+scope)));
+            return;
+        }
+        boolean horizontal=scope.equals(PanelLayout.FAVORITES);
+        LinearLayout strip=null;
+        if (horizontal) {
+            favoritesScroll=new HorizontalScrollView(this);
+            favoritesWidth=favoritesHeight=-1;
+            favoritesScroll.setPadding(0, 0, 0, dp(this, 8));
+            favoritesScroll.setContentDescription("Favoriten horizontal scrollen");
+            favoritesScroll.setHorizontalScrollBarEnabled(true);
+            strip=row(this);
+            strip.setGravity(Gravity.TOP);
+            favoritesScroll.addView(strip, new FrameLayout.LayoutParams(-2, -2));
+            content.addView(favoritesScroll, new LinearLayout.LayoutParams(-1, -2));
+        }
+        LocationOrder ordering=new LocationOrder(horizontal?favoritesScroll:scrollView, new LocationOrder.Host() {
+            public boolean move(boolean unused, String source, String target, boolean after) {
+                try {
+                    JSONObject next=panelLayout().move(scope, source, target, after, defaults);
+                    return next!=null&&savePanelLayout(next);
+                } catch (Exception error) {
+                    message("Reihenfolge konnte nicht gespeichert werden");
+                    return false;
+                }
+            }
+            public void busy(boolean active) {
+                modal=active;
+            }
+            public void refresh() {
+                render();
+            }
+        }, "Gerät", horizontal);
+        layoutOrdering=ordering;
+        int columns=deviceColumns(), start=scope.equals(PanelLayout.DEVICES)?Math.min(displayOffset, Math.max(0, cards.size()-1)):0,
+                end=scope.equals(PanelLayout.DEVICES)?Math.min(cards.size(), start+24):cards.size();
+        LinearLayout line=null;
+        for (int i=start;i<end;i++) {
+            if (horizontal) {
+                if ((i-start)%2==0) {
+                    line=column(this);
+                    strip.addView(line, new LinearLayout.LayoutParams(-2, -2));
+                }
+            } else if ((i-start)%columns==0) {
+                line=row(this);
+                line.setGravity(Gravity.TOP);
+                content.addView(line, new LinearLayout.LayoutParams(-1, -2));
+            }
+            JSONObject card=cards.get(i);
+            LinearLayout tile=card.has("knx_only")?knxCard(card.optString("knx_only")):haCard(card);
+            String key=panelKey(card), name=card.has("knx_only")?config.binding(card.optString("knx_only"))
+                    .optString("name", knx.title(card.optString("knx_only"))):entityModel(card.optString("entity_id"))
+                    .optString("name", card.optString("name", card.optString("entity_id")));
+            boolean shown=panelShown(card);
+            tile.setAlpha(shown?1:.35f);
+            ordering.attachLongPress(true, key, scope, name, tile, ()->enterLayoutEdit("devices:"+scope));
+            if (editing) {
+                if (tile instanceof ClockCard)((ClockCard) tile).visibilityEditing(shown, ()->togglePresentation(key));
+                tile.setTag(R.id.layout_visibility, shown);
+                tile.setOnClickListener(v->{
+                    String entity=card.optString("entity_id");
+                    if (!shown&&!entity.isEmpty()&&entityModel(entity).optBoolean("hidden")) entityModel(entity).remove("hidden");
+                    try {
+                        if (savePanelLayout(panelLayout().visibility(key, !shown))) render();
+                    } catch (Exception error) {
+                        message("Sichtbarkeit konnte nicht gespeichert werden");
+                    }
+                });
+                View grip=ordering.attach(true, key, scope, name, tile, tile);
+                grip.getLayoutParams().height=dp(this, 48);
+                if (tile instanceof CompactDeviceCard) {
+                    CompactDeviceCard compact=(CompactDeviceCard) tile;
+                    compact.editSlot.setVisibility(View.VISIBLE);
+                    compact.editSlot.addView(grip, new FrameLayout.LayoutParams(dp(this, 48), dp(this, 48), Gravity.CENTER));
+                    compact.actions.setVisibility(View.INVISIBLE);
+                } else tile.addView(grip, 0);
+            }
+
+            if (horizontal) {
+                float available=getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics()
+                        .density-(sidebarVisible?244:0)-52;
+                int height=Math.max(dp(this, 240), (Math.max(scrollView.getHeight(), dp(this, 520))-dp(this, 24))/2);
+                LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(dp(this, (available-columns*16)/columns), height);
+                if (tile instanceof ClockCard) {
+                    tile.measure(View.MeasureSpec.makeMeasureSpec(size.width, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                    size.height=Math.max(size.height, tile.getMeasuredHeight());
+                }
+                size.rightMargin=dp(this, 16);
+                size.bottomMargin=(i-start)%2==0?dp(this, 16):0;
+                line.addView(tile, size);
+            } else addCard(line, tile);
+        }
+        if (line!=null&&!horizontal) completeRow(line, columns);
+        if (scope.equals(PanelLayout.DEVICES)&&cards.size()>24) {
+            LinearLayout pages=row(this);
+            pages.addView(button(this, "‹ Zurück", ()->{
+                displayOffset=Math.max(0, start-24);
+                render();
+            }));
+            pages.addView(text(this, (start+1)+"–"+end+" / "+cards.size(), 12, MUTED));
+            pages.addView(button(this, "Weiter ›", ()->{
+                displayOffset=end<cards.size()?end:0;
+                render();
+            }));
+            content.addView(pages);
+        }
+    }
+
+    void deviceView(boolean favorites) {
+        if (favorites) {
+            filter="Alle";
+            inventoryDomain="";
+            focusDevice="";
+            renderDeviceSelection(true);
+            return;
+        }
+        LinearLayout toolbar=row(this);
+        for (String f:Arrays.asList("Alle", "Licht", "Beschattung", "Raumklima", "Szenen", "Weitere")) {
+            TextView b=button(this, f, ()->{
+                filter=f;
+                inventoryDomain="";
+                focusDevice="";
+                displayOffset=0;
+                render();
+            });
+            if (filter.equals(f)) {
+                b.setTextColor(CYAN);
+                b.setBackground(bg(NAV, dp(this, 12)));
+            }
+            toolbar.addView(b);
+        }
+        HorizontalScrollView hs=new HorizontalScrollView(this);
+        hs.addView(toolbar);
+        content.addView(hs);
+        gap(content, 16);
+        renderDeviceSelection(favorites);
+    }
+
+    private boolean deviceFilter(String id) {
+        String domain=EntitySync.domain(id);
+        return filter.equals("Alle")||filter.equals("Licht")&&domain.equals("light")||filter.equals("Beschattung")&&domain.equals("cover")
+                ||filter.equals("Raumklima")&&Arrays.asList("climate", "fan").contains(domain)||filter.equals("Szenen")
+                &&Arrays.asList("scene", "button", "input_button").contains(domain)||filter.equals("Weitere")
+                &&!Arrays.asList("light", "cover", "climate", "fan", "scene", "button", "input_button").contains(domain);
+    }
+
+    private void renderDeviceSelection(boolean favorites) {
+        String scope=favorites?PanelLayout.FAVORITES:PanelLayout.DEVICES;
+        boolean editing=editingDevices(scope);
+        List<JSONObject> cards=new ArrayList<>();
+        if (favorites&&PanelCards.favorite(config)&&(editing||panelShown(PanelCards.card()))) cards.add(PanelCards.card());
+        if (favorites) for (JSONObject custom:RoomLighting.in(config, "", true)) if (editing||panelShown(custom)) cards.add(custom);
+        for (String uid:visibleKnxIds()) if (mappedOwner(uid).isEmpty()&&(editing||panelLayout().shown(panelKnxKey(uid)))
+                &&(!favorites||config.binding(uid).optBoolean("favorite"))
+                &&(filter.equals("Alle")||Capabilities.category(knx.metadata(uid).optString("ofun")).equals(filter)
+                ||filter.equals("Weitere")&&KnxTypes.supported(knx.metadata(uid).optString("ofun")))&&inventoryDomain.isEmpty()
+                &&focusDevice.isEmpty()) cards.add(data("knx_only", uid));
+        List<String> entities=new ArrayList<>();
+        Iterator<String> candidates=config.haEntities().keys();
+        while (candidates.hasNext()) {
+            String id=candidates.next();
+            if (!favorites||entityModel(id).optBoolean("favorite")) entities.add(id);
+        }
+        Collections.sort(entities);
+        for (String id:entities) {
+            JSONObject model=entityModel(id);
+            if (deviceFilter(id)&&(editing||!model.optBoolean("hidden")&&panelLayout().shown(PanelLayout.entity(id)))
+                    &&(!model.optBoolean("disabled")&&!model.optBoolean("removed")||EntitySync.source(model).equals("knx"))
+                    &&(focusDevice.isEmpty()||focusDevice.equals(model.optString("device_id")))
+                    &&(inventoryDomain.isEmpty()||inventoryMatches(id, model))) cards.add(data("entity_id", id));
+        }
+        renderOrderedDevices(cards, scope);
+    }
+
+    private void renderKnx(List<String> ids) {
+        if (ids.isEmpty()) {
+            empty("Keine KNX-Geräte in dieser Ansicht", "Geräte in den Einstellungen einem Raum zuordnen.");
+            return;
+        }
+        for (String category:Arrays.asList("Licht", "Beschattung", "Raumklima", "Szenen", "Medien", "Energie", "Sensoren", "Aktionen",
+                "Weitere")) {
+            List<String> subset=new ArrayList<>();
+            for (String id:ids) if (Capabilities.category(knx.metadata(id).optString("ofun")).equals(category)) subset.add(id);
+            if (subset.isEmpty()) continue;
+            section(category);
+            int columns=deviceColumns();
+            LinearLayout row=null;
+            for (int i=0;i<subset.size();i++) {
+                if (i%columns==0) {
+                    row=row(this);
+                    content.addView(row, new LinearLayout.LayoutParams(-1, -2));
+                }
+                addCard(row, knxCard(subset.get(i)));
+            }
+            if (row!=null) completeRow(row, columns);
+            gap(content, 14);
+        }
+    }
+
+    double knxOpening(String id, String key) {
+        try {
+            return CoverCommands.opening(Double.parseDouble(knx.state(id, key)));
+        } catch (Exception unknown) {
+            return Double.NaN;
+        }
+    }
+
+    private void sendTypedKnx(String uid, KnxTypes.Action action) {
+        Runnable send=()->{
+            if (buttonKnxAllowed(uid, action.key, action.value)) knx.command(uid, action.key, action.value);
+        };
+        if (action.confirm) {
+            modal=true;
+            new AlertDialog.Builder(this).setTitle(action.label+"?").setMessage(knx.title(uid))
+                    .setPositiveButton("Ausführen", (d, w)->send.run()).setNegativeButton("Abbrechen", null).setOnDismissListener(d->{
+                modal=false;
+                changed();
+            }).show();
+        } else send.run();
+    }
+
+    String knxSummary(String uid) {
+        List<KnxTypes.Reading> readings=KnxTypes.readings(knx.metadata(uid), hardwareKnxState(uid));
+        StringBuilder out=new StringBuilder();
+        int count=0;
+        for (KnxTypes.Reading reading:readings) {
+            if (count++>=2) break;
+            if (out.length()>0) out.append(" · ");
+            out.append(reading.label).append(" ").append(reading.display());
+        }
+        return out.length()==0?KnxTypes.category(knx.metadata(uid).optString("ofun")):out.toString();
+    }
+
+    LinearLayout knxCard(String id) {
+        return knxCard(id, "");
+    }
+
+    LinearLayout knxCard(String id, String mappedEntity) {
+        if (!page.equals("detail")) return compactDeviceCard(mappedEntity.isEmpty()?data("knx_only", id):data("entity_id", mappedEntity));
+        JSONObject meta=knx.metadata(id), binding=config.binding(id);
+        String fun=meta.optString("ofun"),
+                name=mappedEntity.isEmpty()?binding.optString("name", knx.title(id)):EntityNames.name(config, mappedEntity,
+                ha.states.get(mappedEntity), knx.title(id));
+        LinearLayout c=card(this);
+        c.setContentDescription("KNX-Gerät: "+id);
+        LinearLayout top=row(this);
+        String category=Capabilities.category(fun);
+        int tint=category.equals("Licht")?AMBER:category.equals("Raumklima")?GREEN:BLUE;
+        View icon=Icons.view(this,
+                category.equals("Licht")?"lamp":category.equals("Beschattung")?"blinds":category.equals("Raumklima")?"climate":category.equals("Szenen")?"scene":"sensor",
+                tint, 42, true);
+        LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(this, 50), dp(this, 50));
+        ip.rightMargin=dp(this, 12);
+        top.addView(icon, ip);
+        TextView label=text(this, name, 17, TEXT);
+        top.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+        sourceIndicator(top, "knx");
+        c.addView(top);
+        gap(c, 8);
+        String power=knx.state(id, "a01");
+        String state=!knx.live()?"Offline · Status unbekannt":power==null?"Status noch nicht gemeldet"
+                :power.equals("1")?"Ein":power.equals("0")?"Aus":power;
+        if (Capabilities.cover(fun)&&knx.live()) {
+            double opening=knxOpening(id, "a02");
+            state=Double.isFinite(opening)?"Öffnung · "+Math.round(opening)+" %":"Position unbekannt";
+        }
+        if (KnxTypes.supported(fun)) state=knx.live()?KnxTypes.category(fun):"Offline · Status unbekannt";
+        c.addView(text(this, state, 14, "1".equals(power)?CYAN:MUTED));
+        gap(c, 8);
+        if (Capabilities.light(fun)) {
+            boolean on="1".equals(power);
+            TextView toggle=action(on?"Ausschalten":"Einschalten", id, "c01", on?"0":"1");
+            toggle.setContentDescription(on?"Licht ausschalten":"Licht einschalten");
+            toggle.setTextColor(on?AMBER:TEXT);
+            toggle.setEnabled(toggle.isEnabled()&&("0".equals(power)||on));
+            toggle.setAlpha(toggle.isEnabled()?1:.35f);
+            toggle.setMinHeight(dp(this, 60));
+            c.addView(toggle, new LinearLayout.LayoutParams(-1, -2));
+        } else if (Capabilities.cover(fun)) {
+            LinearLayout actions=row(this);
+            actions.addView(action("Öffnen", id, CoverCommands.key(fun, "open"), CoverCommands.value(fun, "open")));
+            actions.addView(action("Stopp", id, "c02", "33"));
+            actions.addView(action("Schließen", id, CoverCommands.key(fun, "close"), CoverCommands.value(fun, "close")));
+            c.addView(actions);
+            c.addView(text(this, "Richtung und Stopp vor Ort prüfen", 11, MUTED));
+        }
+        if (Capabilities.relativeBrightness(fun)) {
+            LinearLayout dim=row(this);
+            for (boolean brighter:new boolean[]{false, true}) {
+                TextView step=button(this, brighter?"Heller":"Dunkler", ()->{
+                    knx.relativeStep(id, brighter);
+                });
+                step.setEnabled(knx.live()&&!knx.busy(id));
+                dim.addView(step);
+            }
+            c.addView(dim);
+        }
+        if (Capabilities.brightness(fun)) slider(c, id, "Helligkeit", "c03", "a02", 1);
+        if (fun.equals("9")) slider(c, id, "Farbtemperatur", "c04", "a04", Math.max(1, Capabilities.number(meta, "ocfg", 100)));
+        if (CoverCommands.position(fun)) slider(c, id, "Öffnung", "c03", "a02", 1);
+        if (fun.equals("14")) slider(c, id, "Lamellen", "c04", "a03", 1);
+        if (fun.equals("19")&&((int) Capabilities.number(meta, "ocfg", 0)&16384)!=0) slider(c, id, "Solltemperatur", "c03",
+                "a02", ((int) Capabilities.number(meta, "ocfg", 0)&32768)!=0?1:.5);
+        if (fun.equals("44")) {
+            c.addView(action("Szene ausführen", id, "c02", "1"));
+        }
+        if (fun.equals("19")) {
+            int bits=(int) Capabilities.number(meta, "ocfg", 0);
+            if ((bits&4)!=0) {
+                LinearLayout modes=row(this);
+                if ((bits&1024)!=0) modes.addView(action("Heizen", id, "c04", "1"));
+                if ((bits&2048)!=0) modes.addView(action("Kühlen", id, "c04", "2"));
+                c.addView(modes);
+            }
+            if ((bits&8)!=0) {
+                LinearLayout modes=row(this);
+                modes.addView(action("Komfort", id, "c05", "0"));
+                modes.addView(action("Standby", id, "c05", "1"));
+                modes.addView(action("Sparen", id, "c05", "2"));
+                c.addView(modes);
+            }
+            if (knx.state(id, "a08")==null) c.addView(text(this, "Schutzstatus unbekannt · Temperaturbefehle gesperrt", 11, MUTED));
+        }
+        if (KnxTypes.supported(fun)) {
+            Map<String, String> values=hardwareKnxState(id);
+            for (KnxTypes.Reading reading:KnxTypes.readings(meta, values)) c.addView(text(this, reading.label+" · "+reading.display(), 15,
+                    TEXT));
+            List<KnxTypes.Action> actions=KnxTypes.actions(meta, values);
+            LinearLayout line=null;
+            for (int i=0;i<actions.size();i++) {
+                if (i%3==0) {
+                    line=row(this);
+                    c.addView(line);
+                }
+                KnxTypes.Action command=actions.get(i);
+                TextView button=button(this, command.label, ()->sendTypedKnx(id, command));
+                button.setEnabled(buttonKnxAllowed(id, command.key, command.value));
+                button.setMinHeight(dp(this, 64));
+                line.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
+            }
+            if (KnxTypes.music(fun)&&KnxTypes.feature(meta, 16)&&KnxTypes.volumeBounds(meta)) slider(c, id, "Lautstärke", "c05", "a05", 1);
+        }
+        String temp=knx.state(id, "a03");
+        if (Capabilities.climate(fun)&&temp!=null&&!temp.equals("100")) {
+            gap(c, 6);
+            c.addView(text(this, "Raumtemperatur · "+temp, 14, TEXT));
+        }
+        gap(c, 8);
+        c.addView(text(this, config.roomName(binding.optString("room")), 11, MUTED));
+        return c;
+    }
+
+    private void slider(LinearLayout c, String id, String label, String command, String feedback, double step) {
+        JSONObject o=knx.metadata(id);
+        double lo=Capabilities.min(o, command), hi=Capabilities.max(o, command);
+        if (hi<=lo||step<=0) return;
+        String reported=knx.state(id, feedback);
+        Double current=null;
+        try {
+            double n=Double.parseDouble(reported);
+            if (Double.isFinite(n)&&n>=lo&&n<=hi
+                    &&!(o.optString("ofun").equals("19")&&n==100)) current=CoverCommands.percentage(o.optString("ofun"),
+                    command)?CoverCommands.opening(n):n;
+        } catch (Exception ignored) {
+            Logs.ignored("HomeScreens.slider", ignored);
+        }
+        gap(c, 10);
+        TextView text=text(this, label+" · "+(current==null?"unbekannt":String.format(Locale.GERMANY, "%.1f", current)), 12, MUTED);
+        c.addView(text);
+        SeekBar slider=Capabilities.brightness(o.optString("ofun"))&&command.equals("c03")?new LightStrip(this, false):new SeekBar(this);
+        int steps=(int) Math.min(10000, Math.round((hi-lo)/step));
+        slider.setProgressTintList(android.content.res.ColorStateList.valueOf(CYAN));
+        slider.setThumbTintList(android.content.res.ColorStateList.valueOf(CYAN));
+        slider.setMax(steps);
+        if (current!=null) slider.setProgress((int) Math.round((current-lo)/step));
+        if (slider instanceof LightStrip)((LightStrip) slider).value(current==null?"Unbekannt":Math.round(current)+" %");
+        slider.setEnabled(knx.live()&&!knx.busy(id)&&current!=null&&(!o.optString("ofun").equals("19")||knx.state(id, "a08")!=null));
+        slider.setAlpha(slider.isEnabled()?1:.35f);
+        c.addView(slider, new LinearLayout.LayoutParams(-1, dp(this, slider instanceof LightStrip?88:64)));
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onStartTrackingTouch(SeekBar s) {
+                modal=true;
+            }
+            public void onProgressChanged(SeekBar s, int p, boolean user) {
+                if (user) {
+                    text.setText(label+" · "+String.format(Locale.GERMANY, "%.1f", lo+p*step));
+                    if (slider instanceof LightStrip) {
+                        ((LightStrip) slider).value(Math.round(lo+p*step)+" %");
+                        if (!modal) onStopTrackingTouch(s);
+                    }
+                }
+            }
+            public void onStopTrackingTouch(SeekBar s) {
+                modal=false;
+                if (s instanceof LightStrip&&((LightStrip) s).cancelled()) {
+                    changed();
+                    return;
+                }
+                double v=lo+s.getProgress()*step;
+                if (CoverCommands.percentage(o.optString("ofun"), command)) v=100-v;
+                String value=o.optString("ofun").equals("19")?String.format(Locale.ROOT, "%.1f", v):String.valueOf(Math.round(v));
+                knx.command(id, command, value);
+            }
+        });
+    }
+
+    private TextView action(String label, String id, String key, String value) {
+        TextView b=button(this, label, ()->{
+            knx.command(id, key, value);
+        });
+        b.setEnabled(knx.live()&&(!knx.busy(id)||Capabilities.stop(knx.metadata(id), key, value)));
+        b.setAlpha(b.isEnabled()?1:.35f);
+        return b;
+    }
+
+    private void renderHaInventory(boolean favorites) {
+        List<String> ids=new ArrayList<>();
+        Iterator<String> keys=config.haEntities().keys();
+        while (keys.hasNext()) {
+            String id=keys.next();
+            JSONObject m=entityModel(id);
+            String d=EntitySync.domain(id);
+            boolean match=filter.equals("Alle")||filter.equals("Licht")&&d.equals("light")||filter.equals("Beschattung")&&d.equals("cover")
+                    ||filter.equals("Raumklima")&&Arrays.asList("climate", "fan").contains(d)||filter.equals("Szenen")
+                    &&Arrays.asList("scene", "button", "input_button").contains(d)||filter.equals("Weitere")
+                    &&!Arrays.asList("light", "cover", "climate", "fan", "scene", "button", "input_button").contains(d);
+            if (!focusDevice.isEmpty()) match&=m.optString("device_id").equals(focusDevice);
+            if (!inventoryDomain.isEmpty()) match&=inventoryMatches(id, m);
+            if (panelLayout().shown(PanelLayout.entity(id))&&match
+                    &&(!m.optBoolean("disabled")&&!m.optBoolean("removed")||EntitySync.source(m).equals("knx"))&&!m.optBoolean("hidden")
+                    &&(!favorites||m.optBoolean("favorite"))) ids.add(id);
+        }
+        Collections.sort(ids);
+        if (ids.isEmpty()) {
+            if (!inventoryDomain.isEmpty()||!focusDevice.isEmpty()) empty("Keine passenden Entitäten",
+                    "Die Geräteliste wird mit Home Assistant synchronisiert.");
+            return;
+        }
+        if (displayOffset>=ids.size()) displayOffset=0;
+        section("Weitere Geräte");
+        int columns=deviceColumns();
+        LinearLayout line=null;
+        int end=Math.min(ids.size(), displayOffset+24);
+        for (int i=displayOffset;i<end;i++) {
+            if ((i-displayOffset)%columns==0) {
+                line=row(this);
+                content.addView(line, new LinearLayout.LayoutParams(-1, -2));
+            }
+            String id=ids.get(i);
+            addCard(line, haCard(data("entity_id", id)));
+        }
+        if (line!=null) completeRow(line, columns);
+        if (ids.size()>24) {
+            LinearLayout controls=row(this);
+            controls.addView(button(this, "‹ Zurück", ()->{
+                displayOffset=Math.max(0, displayOffset-24);
+                render();
+            }));
+            controls.addView(text(this, (displayOffset+1)+"–"+end+" / "+ids.size(), 12, MUTED));
+            controls.addView(button(this, "Weiter ›", ()->{
+                if (displayOffset+24<ids.size()) displayOffset+=24;
+                render();
+            }));
+            content.addView(controls);
+        }
+    }
+
+    boolean stateAffectsPage(String id) {
+        if (displayedHaEntities.contains(id)||conditionEntities.contains(id)) return true;
+        if (page.equals("home")) {
+            String domain=EntitySync.domain(id);
+            if (domain.equals("light")) return true;
+            return !entityModel(id).optString("room").isEmpty()&&(domain.equals("sensor")||domain.equals("climate"));
+        }
+        return page.equals("settings")&&settingsTab.equals("ha")&&ha.states.size()!=displayedStateCount;
+    }
+
+    JSONObject entityModel(String id) {
+        JSONObject m=config.haEntities().optJSONObject(id);
+        return m==null?new JSONObject():m;
+    }
+
+    String effectiveRoom(JSONObject card) {
+        return EntitySync.roomFor(config, card);
+    }
+
+    int roomDeviceCount(String rid) {
+        requestHomeStats();
+        return homeStats.rooms.getOrDefault(rid, 0);
+    }
+
+    private void requestHomeStats() {
+        long now=SystemClock.elapsedRealtime();
+        if (homeStatsBuilding||homeStatsConfig==config&&now-homeStatsAt<2000) return;
+        homeStatsBuilding=true;
+        final Config captured=config;
+        final long revision=modelRevision;
+        new Thread(()->{
+            HomeStats built;
+            try {
+                built=HomeStats.build(new Config(captured.data), new HashMap<>(ha.states), knx);
+            } catch (Exception error) {
+                built=null;
+            }
+            final HomeStats result=built;
+            handler.post(()->{
+                homeStatsBuilding=false;
+                if (isFinishing()||isDestroyed()) return;
+                if (captured==config&&revision==modelRevision&&result!=null) {
+                    homeStats=result;
+                    homeStatsConfig=captured;
+                    homeStatsAt=SystemClock.elapsedRealtime();
+                    changed();
+                }
+            });
+        }, "dahoam-home-stats").start();
+    }
+
+    HomeLayout.Plan homeCards() {
+        if (homePlan!=null&&homePlanConfig==config&&homePlanDisplays==displays) return homePlan;
+        if (!homePlanBuilding) {
+            homePlanBuilding=true;
+            final Config sourceConfig=config;
+            final JSONObject sourceDisplays=displays;
+            final long revision=modelRevision;
+            new Thread(()->{
+                HomeLayout.Plan built;
+                try {
+                    built=HomeLayout.build(JsonTree.copy(sourceDisplays), new Config(sourceConfig.data), false);
+                } catch (Exception error) {
+                    built=null;
+                }
+                final HomeLayout.Plan result=built;
+                handler.post(()->{
+                    homePlanBuilding=false;
+                    if (isFinishing()||isDestroyed()) return;
+                    if (sourceConfig!=config||sourceDisplays!=displays||revision!=modelRevision) {
+                        changed();
+                        return;
+                    }
+                    homePlan=result==null?new HomeLayout.Plan():result;
+                    homePlanConfig=config;
+                    homePlanDisplays=displays;
+                    homeRoomLabels.clear();
+                    if (result==null) message("Karten konnten nicht für Zuhause zusammengestellt werden");
+                    changed();
+                });
+            }, "dahoam-home-plan").start();
+        }
+        return homePlan==null?new HomeLayout.Plan():homePlan;
+    }
+
+    JSONObject homeState(String entity) {
+        JSONObject model=entityModel(entity);
+        if (!EntitySync.source(model).equals("knx")) return ha.ready?ha.states.get(entity):null;
+        String uid=model.optString("knx_uid"), fun=knx.metadata(uid).optString("ofun"),
+                power=Capabilities.light(fun)?knx.state(uid, "a01"):null;
+        try {
+            return new JSONObject().put("state", "1".equals(power)?"on":"0".equals(power)?"off":"unknown")
+                    .put("attributes", new JSONObject().put("friendly_name", model.optString("name", knx.title(uid))));
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    void openHomeTopic(String topic) {
+        homeTopic=topic;
+        displayOffset=0;
+        page="home_topic";
+        render();
+    }
+
+    void homeTopicView() {
+        content.addView(button(this, "‹ Zuhause", ()->go("home")));
+        gap(content, 12);
+        if (homeTopic.equals("energy")) energyOverview();
+        if (homeTopic.equals("unassigned")) {
+            List<String> ids=new ArrayList<>();
+            for (String uid:roomIds("")) if (mappedOwner(uid).isEmpty()) ids.add(uid);
+            if (!ids.isEmpty()) renderKnx(ids);
+        }
+        renderHomeCards(homeTopic);
+    }
+
+    private void energyOverview() {
+        LinearLayout power=card(this);
+        power.addView(text(this, "Leistung jetzt", 26, TEXT));
+        gap(power, 8);
+        power.addView(text(this,
+                "Momentanwerte · Historische Energie steht in den weiteren Ansichten. Nicht zugeordnete Rollen werden nicht berechnet.",
+                14, MUTED));
+        EnergyPrefs prefs=new EnergyPrefs(config.data.optJSONObject("energy"));
+        for (int i=0;i<EnergyPrefs.ROLES.size();i++) {
+            String role=EnergyPrefs.ROLES.get(i), id=prefs.entity(role);
+            gap(power, 12);
+            LinearLayout line=row(this);
+            line.addView(text(this, EnergyPrefs.LABELS[i], 17, TEXT), new LinearLayout.LayoutParams(0, -2, 1));
+            if (id.isEmpty()) line.addView(text(this, "Nicht zugeordnet", 16, MUTED));
+            else {
+                displayedHaEntities.add(id);
+                String reading=ha.ready?EnergyPrefs.reading(id, ha.states.get(id)):"Nicht verbunden";
+                TextView value=button(this, reading, ()->openDetails(data("entity_id", id)));
+                line.addView(value);
+            }
+            power.addView(line);
+        }
+        gap(power, 18);
+        power.addView(button(this, "Leistungssensoren zuordnen", this::editEnergy));
+        appendPanel(power);
+        gap(content, 18);
+        content.addView(text(this, "Diagramme & weitere Energieansichten", 22, TEXT));
+        gap(content, 12);
+    }
+
+    private void editEnergy() {
+        modal=true;
+        AlertDialog loading=new AlertDialog.Builder(this).setMessage("Leistungssensoren werden geladen …")
+                .setNegativeButton("Abbrechen", null).setOnDismissListener(d->{
+            modal=false;
+            changed();
+        }).create();
+        loading.show();
+        final Config captured=config;
+        final Map<String, JSONObject> states=new HashMap<>(ha.states);
+        modelWorker.execute(()->{
+            List<String> ids=EnergyPrefs.candidates(captured, states);
+            handler.post(()->{
+                if (isDestroyed()||!loading.isShowing()) return;
+                loading.setOnDismissListener(null);
+                loading.dismiss();
+                if (config!=captured) {
+                    modal=false;
+                    message("Geräteliste geändert. Bitte erneut öffnen.");
+                    return;
+                }
+                try {
+                    EnergyEditor.show(this, captured, states, ids, prefs->{
+                        try {
+                            for (String role:EnergyPrefs.ROLES) {
+                                String id=new EnergyPrefs(prefs).entity(role);
+                                if (!id.isEmpty()&&(!EnergyPrefs.power(ha.states.get(id))||!HomeLayout.eligible(entityModel(id)))) {
+                                    message("Leistungssensor nicht mehr verfügbar. Bitte Auswahl prüfen.");
+                                    return false;
+                                }
+                            }
+                            savePreferences("energy", prefs);
+                            render();
+                            return true;
+                        } catch (Exception invalid) {
+                            message("Energiezuordnung konnte nicht gespeichert werden");
+                            return false;
+                        }
+                    }, ()->{
+                        modal=false;
+                        changed();
+                    });
+                } catch (Exception invalid) {
+                    modal=false;
+                    message("Energiezuordnung konnte nicht geöffnet werden");
+                }
+            });
+        });
+    }
+
+    private String homeSection(JSONObject card) {
+        String type=card.optString("native_type");
+        if (RoomLighting.is(card)) return "Beleuchtung";
+        if (type.startsWith("picture-")) return "Kameras";
+        if (type.contains("vacuum")||type.contains("dreame")||type.contains("mower")) return "Roboter";
+        if (type.contains("graph")||type.equals("statistic")) return "Verläufe";
+        return EntitySync.category(card.optString("entity_id"));
+    }
+
+    private void renderHomeCards(String destination) {
+        List<JSONObject> list=new ArrayList<>();
+        for (JSONObject card:homeCards().in(destination)) {
+            conditionEntities.addAll(DashboardImport.dependencies(card));
+            if (panelShown(card)&&DashboardImport.visible(card, ha.states)) list.add(card);
+        }
+        if (destination.startsWith("room:")) {
+            List<String> order=Arrays.asList("Beleuchtung", "Beschattung", "Raumklima", "Medien", "Roboter", "Kameras", "Schalter",
+                    "Aktionen", "Einstellungen", "Informationen", "Verläufe");
+            list.sort(Comparator.comparingInt(card->{
+                int index=order.indexOf(homeSection(card));
+                return index<0?order.size():index;
+            }));
+        }
+        if (list.isEmpty()) {
+            if (!destination.startsWith("room:")) empty("Gerade keine Einträge",
+                    "Die Karten folgen den verfügbaren Daten und ihren Anzeigebedingungen.");
+            return;
+        }
+        if (displayOffset>=list.size()) displayOffset=0;
+        int end=Math.min(list.size(), displayOffset+24);
+        String previous="";
+        int columns=deviceColumns();
+        LinearLayout line=null;
+        int count=0;
+        for (int i=displayOffset;i<end;i++) {
+            JSONObject card=list.get(i);
+            String section=destination.startsWith("room:")?homeSection(card):card.optString("section", HomeLayout.title(destination));
+            if (!section.equals(previous)) {
+                if (line!=null) completeRow(line, columns);
+                section(section);
+                previous=section;
+                count=0;
+                line=null;
+            }
+            if (count++%columns==0) {
+                line=row(this);
+                content.addView(line, new LinearLayout.LayoutParams(-1, -2));
+            }
+            addCard(line, haCard(card));
+        }
+        if (line!=null) completeRow(line, columns);
+        if (list.size()>24) {
+            LinearLayout pages=row(this);
+            pages.addView(button(this, "‹ Zurück", ()->{
+                displayOffset=Math.max(0, displayOffset-24);
+                render();
+            }));
+            pages.addView(text(this, (displayOffset+1)+"–"+end+" / "+list.size(), 12, MUTED));
+            pages.addView(button(this, "Weiter ›", ()->{
+                if (displayOffset+24<list.size()) displayOffset+=24;
+                render();
+            }));
+            content.addView(pages);
+        }
+    }
+
+    void openImportedHomeView(String id) {
+        JSONArray views=displays.optJSONArray("views");
+        if (views!=null) for (int i=0;i<views.length();i++) {
+            JSONObject view=views.optJSONObject(i);
+            if (view!=null&&view.optString("id").equals(id)&&Config.find(config.rooms(), view.optString("room"))!=null) {
+                room=view.optString("room");
+                page="room";
+                displayOffset=0;
+                render();
+                return;
+            }
+        }
+        Set<String> destinations=new LinkedHashSet<>();
+        for (int i=0;i<homeCards().cards.length();i++) {
+            JSONObject card=homeCards().cards.optJSONObject(i);
+            if (card.optString("view").equals(id)) destinations.add(card.optString("home_destination"));
+        }
+        if (destinations.size()==1) {
+            String destination=destinations.iterator().next();
+            if (destination.startsWith("room:")) {
+                room=destination.substring(5);
+                page="room";
+                displayOffset=0;
+                render();
+            } else openHomeTopic(destination);
+        } else go("home");
+    }
+
+    private void renderDisplays(String rid) {
+        renderHomeCards("room:"+rid);
+    }
+
+    void nativeInventory(String filter, String domain, String device) {
+        page="devices";
+        this.filter=filter;
+        inventoryDomain=domain;
+        focusDevice=device;
+        displayOffset=0;
+        render();
+    }
+
+    private boolean inventoryMatches(String id, JSONObject model) {
+        if (inventoryDomain.equals("security")) return Arrays.asList("binary_sensor", "device_tracker", "alarm_control_panel", "lock")
+                .contains(EntitySync.domain(id));
+        if (inventoryDomain.equals("maintenance")) {
+            JSONObject attributes=HaCommands.attrs(ha.states.get(id));
+            return attributes.optString("device_class").equals("battery")||attributes.optString("device_class").equals("problem")
+                    ||model.optBoolean("diagnostic");
+        }
+        return EntitySync.domain(id).equals(inventoryDomain);
+    }
+}

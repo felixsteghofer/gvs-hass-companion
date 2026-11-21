@@ -1,0 +1,8 @@
+{
+  "coordinate": "org.linphone:linphone-sdk-android:5.4.129",
+  "url": "https://download.linphone.org/maven_repository/org/linphone/linphone-sdk-android/5.4.129/linphone-sdk-android-5.4.129.aar",
+  "sha256": "7d47ce21839ba1438406a06d612f97e699ce6d1e5320134da2a7b203267dd57c",
+  "jar_sha256": "a201b1625001072b1fdb0a6f0e0360bfe42e3b8d6c2cef02ad4d0a67f6c916a2",
+  "license": "GPL-3.0-or-later (or separate commercial license)",
+  "source": "https://gitlab.linphone.org/BC/public/linphone-sdk/-/tree/5.4.129"
+}

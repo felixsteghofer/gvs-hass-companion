@@ -1,0 +1,32 @@
+{
+  "domain": "dahoam",
+  "name": "GVS Hass Companion",
+  "version": "0.1.53",
+  "config_flow": true,
+  "dependencies": [
+    "websocket_api",
+    "frontend",
+    "file_upload",
+    "media_source",
+    "diagnostics",
+    "panel_custom"
+  ],
+  "after_dependencies": [
+    "knx"
+  ],
+  "codeowners": [],
+  "iot_class": "local_push",
+  "integration_type": "device",
+  "requirements": [
+    "xknxproject>=3.10.0",
+    "adb-shell==0.4.4"
+  ],
+  "dhcp": [
+    {
+      "macaddress": "1C87768*"
+    },
+    {
+      "registered_devices": true
+    }
+  ]
+}

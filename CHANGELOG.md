@@ -1,0 +1,111 @@
+# Changelog
+
+Each release has one version for the Home Assistant integration and the panel
+app it bundles. The panel app keeps the version of the release that last changed
+it, noted under each heading. See [releasing](docs/releasing.md).
+Release notes up to 0.1.44 are in [the integration README](homeassistant/README.md).
+
+## Unreleased
+
+## 0.1.53 — 2026-11-18
+
+_Panel app 0.1.53._
+
+- The panel app uses physical positions in its button and lighting settings
+  and describes the button and ring lighting switches as defaults.
+
+## 0.1.52 — 2026-11-18
+
+_Panel app 0.1.48 (unchanged)._
+
+- Panel access defaults to **Administrators only**. Opt in to choose a regular
+  HA user during setup or under **Maintenance → Panel access**. New copies set
+  access independently of their source profile.
+- The four button lights use their rotary-module positions in their display
+  names. Existing entity IDs continue to work.
+- Lighting configuration switches identify the panel defaults. Direct HA
+  light overrides continue to take precedence.
+
+## 0.1.51 — 2026-11-18
+
+_Panel app 0.1.48 (unchanged)._
+
+- Returning to Doorbell refreshes KNX evidence before the trigger and sound
+  controls can be edited, so a mapping save on the KNX tab cannot leave a fresh
+  Doorbell draft using old evidence.
+
+## 0.1.50 — 2026-11-18
+
+_Panel app 0.1.48 (unchanged)._
+
+- Doorbell identifies its receiver status independently of the panel connection
+  and refreshes its trigger picker as soon as KNX inventory is approved.
+- Panel settings look up the HA device by identifier and config entry.
+- Added a repeatable first-run browser check for release archives on disposable HA.
+
+## 0.1.49 — 2026-11-18
+
+_Panel app 0.1.48 (unchanged)._
+
+- An interrupted **Check connection** can be retried after Home Assistant
+  restarts. Interrupted installation jobs still use **Reconnect to installation**.
+- A panel signed in with its designated non-admin account can report its KNX
+  inventory. An administrator reviews and approves the report on the panel's
+  **KNX** tab before it is used for mapping or doorbell setup.
+- Installer confirmations show the effective address and ADB port. Unrelated
+  settings saves preserve the checked endpoint, and a new DHCP address waits
+  until any open transaction is resolved.
+- KNX review can remove or replace an approval for a missing object. Leaving an
+  editor after confirming **Discard** clears its draft. A failed panel-content
+  save keeps the selection available for retry.
+- Setup guides owners through sign-in and configuration before the test-mode
+  preview and activation. HA-only setup can finish without importing ETS.
+  Overview shows the recorded Home selection, reported command mode, and receiver
+  readiness separately.
+- Doorbell explains missing KNX trigger prerequisites beside the picker and
+  links to KNX setup. Sound controls wait for an eligible trigger, while an
+  existing bell can still be turned off if its trigger becomes unavailable.
+
+## 0.1.48 — 2026-11-17
+
+_Panel app 0.1.48._
+
+- The panel app has a launcher icon: an adaptive icon with the same S7 panel art
+  on Home Assistant blue, instead of Android's default robot. It shows in the
+  Home-app chooser, Settings → Apps and recents.
+- `tools/deploy_ha.py` waits for panel receivers and KNX mappings after the
+  restart instead of checking once, checks the served brand icons, and has
+  `--verify-only` to rerun the checks after the restart without changes.
+## 0.1.47 — 2026-11-17
+
+_Panel app 0.1.45 (unchanged)._
+
+- New brand icon: the S7 front on Home Assistant blue, with the wide screen
+  showing a connected house beside the dial and its LED ring.
+## 0.1.46 — 2026-11-17
+
+_Panel app 0.1.45 (unchanged)._
+
+- The integration ships its own brand icon (`brand/icon.png`, `icon@2x.png`):
+  the app's home glyph on its cyan. HA shows it on the Panel app update entity,
+  the integration and device pages instead of "icon not available".
+- `tools/deploy_ha.py <version>` deploys a retained release to HA with backup,
+  configuration check, restart and verification. It accepts any newer installed
+  version instead of one hard-coded predecessor. Reinstalls and downgrades need
+  `--reinstall`/`--downgrade`. `--check-only` is read-only.
+
+## 0.1.45 — 2026-11-17
+
+_Panel app 0.1.45._
+
+- Versioned releases: `tools/release.py` bumps the version, builds or reuses the
+  panel app, packages the integration, retains the release under
+  `.local/releases/<version>/` and tags `v<version>` locally.
+- The panel APK carries the release version (`versionName`) and a monotonic
+  `versionCode` instead of the fixed `0.1.0`/`1`. Dev builds are labelled
+  `<version>+dev.<commit>`.
+- The **Panel app** update entity and the panel page show app versions instead of
+  APK hash prefixes. The installed version is read with **Check connection**;
+  the APK digest remains the identity check. Pre-release builds still show their
+  hash until updated.
+- The panel app shows its version under **Einstellungen → Android**.

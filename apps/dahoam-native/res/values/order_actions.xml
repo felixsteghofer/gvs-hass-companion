@@ -1,0 +1,5 @@
+<resources>
+ <item name="order_before" type="id"/>
+ <item name="order_after" type="id"/>
+ <item name="layout_visibility" type="id"/>
+</resources>
