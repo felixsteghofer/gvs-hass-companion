@@ -4,6 +4,25 @@ import org.json.JSONObject;
 
 /** Resolve presentation names without changing HA identity or KNX route metadata. */
 final class EntityNames {
+    /** Placeholder names such as "..." from ETS are no names; use the fallback instead. */
+    static String readable(String name, String fallback) {
+        String n=name==null?"":name.trim();
+        return n.replaceAll("[.…·\\-_\\s]", "").isEmpty()?fallback:n;
+    }
+
+    /** Icon by HA device class for sensors, or "" to keep the domain icon. */
+    static String sensorIcon(String deviceClass) {
+        switch (deviceClass==null?"":deviceClass) {
+            case "door": case "window": case "opening": case "garage_door": return "door";
+            case "temperature": case "humidity": return "climate";
+            case "power": case "energy": case "current": case "voltage": return "energy";
+            case "battery": return "battery";
+            case "motion": case "occupancy": case "presence": return "person";
+            case "illuminance": return "sun";
+            default: return "";
+        }
+    }
+
     static String name(Config config, String entity, JSONObject state, String fallback) {
         JSONObject model=config.haEntities().optJSONObject(entity);
         if (model!=null) {

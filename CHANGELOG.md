@@ -7,6 +7,21 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- **Raffstores and shutters** (HA and KNX): the detail view shows a drawn window
+  with the blind's position and slat angle; tap or drag it to set the position.
+  Large Öffnen/Stopp/Schließen buttons, quick positions (Offen, 75/50/25 %, Zu)
+  and slat presets (Waagrecht, Halb, Geschlossen). Tiles show a position bar and
+  plain wording ("19 % offen", "Geschlossen", "Öffnet …"). Garage doors and gates
+  get their own icon.
+- **Room temperature**: the detail view shows the room temperature large with a
+  Heizt/Kühlt/Ruht badge (and humidity if reported), a compact −/+ group for the
+  target, and operating modes, profiles and fan modes as tappable chips. Tiles
+  read "22,1 °C · Ziel 22 · heizt" and have −/+ on the tile. Profiles such as
+  economy, standby and building_protection are translated.
+- Lights with unknown state show **Ein** and **Aus** instead of no control.
+  Placeholder names ("…") fall back to a readable name, and sensors get icons by
+  type (windows, temperature, power, battery, presence).
+
 - **Neuer Termin** on the panel picks date and time inside the dialog instead of
   opening Android's date and time pickers: a month grid with Heute, Morgen and
   Übermorgen shortcuts, a start time with large −/+ buttons (hold to repeat,

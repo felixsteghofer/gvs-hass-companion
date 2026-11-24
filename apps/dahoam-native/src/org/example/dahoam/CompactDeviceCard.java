@@ -11,6 +11,7 @@ import static org.example.dahoam.Widgets.*;
 /** Uniform dashboard tile. Only explicit primary actions consume taps. */
 final class CompactDeviceCard extends LinearLayout {
     final LinearLayout header, actions;
+    private final TextView value;
     final FrameLayout editSlot;
     private final boolean spacious;
     CompactDeviceCard(Context c, String name, String icon, String status, int tint, Runnable details, boolean spacious) {
@@ -36,7 +37,7 @@ final class CompactDeviceCard extends LinearLayout {
         header.addView(editSlot, new LinearLayout.LayoutParams(dp(c, 48), dp(c, 48)));
         addView(header, new LinearLayout.LayoutParams(-1, dp(c, spacious?68:48)));
         gap(this, spacious?8:4);
-        TextView value=text(c, status, spacious?17:14, MUTED);
+        value=text(c, status, spacious?17:14, MUTED);
         value.setMaxLines(spacious?2:1);
         value.setEllipsize(TextUtils.TruncateAt.END);
         value.setGravity(Gravity.CENTER_VERTICAL);
@@ -47,10 +48,34 @@ final class CompactDeviceCard extends LinearLayout {
         addView(actions, new LinearLayout.LayoutParams(-1, dp(c, spacious?64:48)));
     }
 
+    /** Slim position bar under the status, e.g. how far a blind is open (0–1). */
+    void bar(double fraction) {
+        if (!Double.isFinite(fraction)) return;
+        Context c=getContext();
+        FrameLayout track=new FrameLayout(c);
+        track.setBackground(bg(LINE, dp(c, 3)));
+        View fill=new View(c);
+        fill.setBackground(bg(BLUE, dp(c, 3)));
+        track.addView(fill, new FrameLayout.LayoutParams(0, -1));
+        track.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob)->{
+            int width=(int) Math.round((r-l)*Math.max(0, Math.min(1, fraction)));
+            if (fill.getLayoutParams().width!=width) {
+                fill.getLayoutParams().width=width;
+                fill.post(fill::requestLayout);
+            }
+        });
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1, dp(c, 6));
+        p.bottomMargin=dp(c, 6);
+        addView(track, indexOfChild(value)+1, p);
+    }
+
     View action(String icon, String label, boolean enabled, boolean active, Runnable send) {
         Context c=getContext();
         FrameLayout touch=new FrameLayout(c);
-        touch.addView(Icons.view(c, icon, active?0xffffffff:CYAN, spacious?32:25, false),
+        if (icon.startsWith("text:")) {
+            TextView word=text(c, icon.substring(5), spacious?17:15, active?0xffffffff:CYAN);
+            touch.addView(word, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        } else touch.addView(Icons.view(c, icon, active?0xffffffff:CYAN, spacious?32:25, false),
                 new FrameLayout.LayoutParams(dp(c, spacious?32:25), dp(c, spacious?32:25), Gravity.CENTER));
         touch.setContentDescription(label);
         touch.setTooltipText(label);

@@ -48,4 +48,20 @@ final class ClimateModel {
         }
         return result;
     }
+
+    /** "Heizt"/"Kühlt"/… with its colour name, or null when HA reports no activity. */
+    static String[] activity(String action) {
+        switch (action==null?"":action) {
+            case "heating": return new String[]{"Heizt", "amber"};
+            case "cooling": return new String[]{"Kühlt", "blue"};
+            case "drying": return new String[]{"Entfeuchtet", "blue"};
+            case "fan": return new String[]{"Lüftet", "blue"};
+            case "preheating": return new String[]{"Heizt vor", "amber"};
+            case "defrosting": return new String[]{"Taut ab", "blue"};
+            case "idle": return new String[]{"Ruht", "muted"};
+            case "off": return new String[]{"Aus", "muted"};
+            default: return null;
+        }
+    }
+
 }

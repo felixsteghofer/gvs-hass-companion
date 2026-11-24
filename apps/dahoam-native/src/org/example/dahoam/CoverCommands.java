@@ -23,4 +23,20 @@ final class CoverCommands {
         if (position(function)) return action.equals("open")?"0":"100";
         return action.equals("open")?"18":"66";
     }
+
+    /** "68 % offen", "Offen", "Geschlossen", "Öffnet …", "Position unbekannt". */
+    static String status(double opening, String motion) {
+        if ("opening".equals(motion)) return "Öffnet …";
+        if ("closing".equals(motion)) return "Schließt …";
+        if (!Double.isFinite(opening)) return "Position unbekannt";
+        long value=Math.round(Math.max(0, Math.min(100, opening)));
+        return value>=100?"Offen":value<=0?"Geschlossen":value+" % offen";
+    }
+
+    /** Garage doors and gates by name, for KNX objects that carry no device class. */
+    static boolean garage(String name) {
+        String n=name==null?"":name.trim().toLowerCase(java.util.Locale.GERMAN);
+        return n.contains("garage")||n.endsWith("tor")||n.contains("einfahrt");
+    }
+
 }

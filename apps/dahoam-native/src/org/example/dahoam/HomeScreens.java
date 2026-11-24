@@ -712,7 +712,8 @@ abstract class HomeScreens extends DashboardState {
             state=Double.isFinite(opening)?"Öffnung · "+Math.round(opening)+" %":"Position unbekannt";
         }
         if (KnxTypes.supported(fun)) state=knx.live()?KnxTypes.category(fun):"Offline · Status unbekannt";
-        c.addView(text(this, state, 14, "1".equals(power)?CYAN:MUTED));
+        // Covers show their state in the panel below; a second line would repeat it.
+        if (!Capabilities.cover(fun)||!knx.live()) c.addView(text(this, state, 14, "1".equals(power)?CYAN:MUTED));
         gap(c, 8);
         if (Capabilities.light(fun)) {
             boolean on="1".equals(power);
@@ -724,11 +725,9 @@ abstract class HomeScreens extends DashboardState {
             toggle.setMinHeight(dp(this, 60));
             c.addView(toggle, new LinearLayout.LayoutParams(-1, -2));
         } else if (Capabilities.cover(fun)) {
-            LinearLayout actions=row(this);
-            actions.addView(action("Öffnen", id, CoverCommands.key(fun, "open"), CoverCommands.value(fun, "open")));
-            actions.addView(action("Stopp", id, "c02", "33"));
-            actions.addView(action("Schließen", id, CoverCommands.key(fun, "close"), CoverCommands.value(fun, "close")));
-            c.addView(actions);
+            gap(c, 8);
+            c.addView(knxCoverPanel(id, fun));
+            gap(c, 8);
             c.addView(text(this, "Richtung und Stopp vor Ort prüfen", 11, MUTED));
         }
         if (Capabilities.relativeBrightness(fun)) {
@@ -744,8 +743,6 @@ abstract class HomeScreens extends DashboardState {
         }
         if (Capabilities.brightness(fun)) slider(c, id, "Helligkeit", "c03", "a02", 1);
         if (fun.equals("9")) slider(c, id, "Farbtemperatur", "c04", "a04", Math.max(1, Capabilities.number(meta, "ocfg", 100)));
-        if (CoverCommands.position(fun)) slider(c, id, "Öffnung", "c03", "a02", 1);
-        if (fun.equals("14")) slider(c, id, "Lamellen", "c04", "a03", 1);
         if (fun.equals("19")&&((int) Capabilities.number(meta, "ocfg", 0)&16384)!=0) slider(c, id, "Solltemperatur", "c03",
                 "a02", ((int) Capabilities.number(meta, "ocfg", 0)&32768)!=0?1:.5);
         if (fun.equals("44")) {
@@ -795,6 +792,62 @@ abstract class HomeScreens extends DashboardState {
         gap(c, 8);
         c.addView(text(this, config.roomName(binding.optString("room")), 11, MUTED));
         return c;
+    }
+
+    private CoverPanel knxCoverPanel(String id, String fun) {
+        return new CoverPanel(this, knxPercent(id, "c03", "a02"), fun.equals("14")?knxPercent(id, "c04", "a03"):Double.NaN, "",
+                false, new CoverPanel.Host() {
+            public boolean enabled() {
+                return knx.live()&&!knx.busy(id);
+            }
+            public boolean stopEnabled() {
+                return knx.live();
+            }
+            public void open() {
+                knx.command(id, CoverCommands.key(fun, "open"), CoverCommands.value(fun, "open"));
+            }
+            public void stop() {
+                knx.command(id, "c02", "33");
+            }
+            public void close() {
+                knx.command(id, CoverCommands.key(fun, "close"), CoverCommands.value(fun, "close"));
+            }
+            public boolean canPosition() {
+                return CoverCommands.position(fun)&&Double.isFinite(knxPercent(id, "c03", "a02"));
+            }
+            public void position(int opening) {
+                knxPercentCommand(id, "c03", opening);
+            }
+            public boolean canTilt() {
+                return fun.equals("14")&&Double.isFinite(knxPercent(id, "c04", "a03"));
+            }
+            public void tilt(int opening) {
+                knxPercentCommand(id, "c04", opening);
+            }
+        });
+    }
+
+    /** Reported value as the slider shows it (cover positions as % open), or NaN. */
+    private double knxPercent(String id, String command, String feedback) {
+        JSONObject o=knx.metadata(id);
+        double lo=Capabilities.min(o, command), hi=Capabilities.max(o, command);
+        try {
+            double n=Double.parseDouble(knx.state(id, feedback));
+            if (hi>lo&&Double.isFinite(n)&&n>=lo&&n<=hi) return CoverCommands.percentage(o.optString("ofun"), command)?CoverCommands.opening(n):n;
+        } catch (Exception unknown) {
+            Logs.ignored("HomeScreens.knxPercent", unknown);
+        }
+        return Double.NaN;
+    }
+
+    /** Same conversion as the slider's release: % open → the object's own value and range. */
+    private void knxPercentCommand(String id, String command, double value) {
+        JSONObject o=knx.metadata(id);
+        double lo=Capabilities.min(o, command), hi=Capabilities.max(o, command);
+        if (hi<=lo||!knx.live()||knx.busy(id)) return;
+        double v=Math.max(lo, Math.min(hi, value));
+        if (CoverCommands.percentage(o.optString("ofun"), command)) v=100-v;
+        knx.command(id, command, String.valueOf(Math.round(v)));
     }
 
     private void slider(LinearLayout c, String id, String label, String command, String feedback, double step) {

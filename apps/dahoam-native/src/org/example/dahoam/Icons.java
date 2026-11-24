@@ -101,6 +101,13 @@ final class Icons extends View {
                 circle(12, 12, 3);
                 if (kind.equals("eye-off")) line(3, 3, 21, 21);
                 break;
+            case "minus":
+                line(5, 12, 19, 12);
+                break;
+            case "plus":
+                line(5, 12, 19, 12);
+                line(12, 5, 12, 19);
+                break;
             case "power":
                 arc(4, 4, 20, 21, -45, 270);
                 line(12, 2, 12, 12);

@@ -9,6 +9,21 @@ final class CoverCommandsTest {
     static void run() throws Exception {
         check(CoverCommands.opening(0)==100&&CoverCommands.opening(100)==0&&CoverCommands.opening(37)==63, "Closure/opening conversion");
         check(Double.isNaN(CoverCommands.opening(Double.NaN))&&Double.isNaN(CoverCommands.opening(101)), "No fabricated cover state");
+        check(CoverCommands.status(100, "").equals("Offen")&&CoverCommands.status(0, "").equals("Geschlossen")
+                &&CoverCommands.status(68.4, "").equals("68 % offen")&&CoverCommands.status(Double.NaN, "").equals("Position unbekannt")
+                &&CoverCommands.status(40, "closing").equals("Schließt …")&&CoverCommands.status(Double.NaN, "opening").equals("Öffnet …"),
+                "Cover status wording");
+        check(CoverCommands.garage("Garagentor")&&CoverCommands.garage("Hoftor")&&CoverCommands.garage("Einfahrt")
+                &&!CoverCommands.garage("Raffstore Bad")&&!CoverCommands.garage(null), "Garage recognised by name");
+        check(ClimateModel.activity("heating")[0].equals("Heizt")&&ClimateModel.activity("cooling")[1].equals("blue")
+                &&ClimateModel.activity("idle")[1].equals("muted")&&ClimateModel.activity("")==null&&ClimateModel.activity(null)==null,
+                "Climate activity labels");
+        check(StateLabels.display("building_protection").equals("Frostschutz")&&StateLabels.display("economy").equals("Sparen")
+                &&StateLabels.display("standby").equals("Standby"), "Preset labels");
+        check(EntityNames.readable("...", "Licht 1.12").equals("Licht 1.12")&&EntityNames.readable(" … ", "x").equals("x")
+                &&EntityNames.readable("Spots Essbereich", "x").equals("Spots Essbereich"), "Placeholder names");
+        check(EntityNames.sensorIcon("window").equals("door")&&EntityNames.sensorIcon("power").equals("energy")
+                &&EntityNames.sensorIcon("wind_speed").isEmpty(), "Sensor icons by class");
         for (String f:Arrays.asList("12", "13", "14")) {
             check(CoverCommands.key(f, "open").equals("c03")&&CoverCommands.value(f, "open").equals("0"),
                     "Open uses direct position endpoint");

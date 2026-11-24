@@ -113,10 +113,8 @@ abstract class DeviceCardScreens extends HomeScreens {
             raw="1".equals(power)?"on":"0".equals(power)?"off":"unknown";
             status=!knx.live()?"Nicht verbunden":domain.equals("scene")?"Szene":domain.equals("light")?StateLabels.display(raw):domain.equals("cover")?"Beschattung":domain.equals("climate")?"Raumklima":knx.title(uid);
             tint=domain.equals("light")?AMBER:BLUE;
-            if (domain.equals("cover")&&knx.live()) {
-                double opening=knxOpening(uid, "a02");
-                status=Double.isFinite(opening)?"Öffnung · "+Math.round(opening)+" %":"Position unbekannt";
-            }
+            if (domain.equals("cover")&&knx.live()) status=CoverCommands.status(knxOpening(uid, "a02"), "");
+            if (domain.equals("cover")&&CoverCommands.garage(name)) icon="garage";
             if (KnxTypes.supported(fun)&&knx.live()) status=knxSummary(uid);
         }
         else if (entity.isEmpty()) {
@@ -133,14 +131,19 @@ abstract class DeviceCardScreens extends HomeScreens {
         else {
             if (!attrs.optString("unit_of_measurement").isEmpty()) status+=" "+attrs.optString("unit_of_measurement");
             if (domain.equals("media_player")) status=MediaPresentation.summary(state, ha.ready);
+            if (domain.equals("cover")&&ha.ready&&state!=null&&(attrs.has("current_position")||raw.equals("opening")||raw.equals("closing")))
+                status=CoverCommands.status(attrs.optDouble("current_position", Double.NaN), raw);
+            if (domain.equals("cover")&&Arrays.asList("garage", "gate").contains(attrs.optString("device_class"))) icon="garage";
             if (domain.equals("climate")&&ha.ready&&SensorPresentation.available(state)) {
                 String unit=ClimateModel.unit(attrs, ha.temperatureUnit);
-                status="Ist "+SensorPresentation.decimal(attrs.optDouble("current_temperature", Double.NaN),
+                status=SensorPresentation.decimal(attrs.optDouble("current_temperature", Double.NaN),
                         1)+(unit.isEmpty()?"":" "+unit);
-                if (attrs.has("temperature")) status+=" · Soll "+SensorPresentation.decimal(attrs.optDouble("temperature", Double.NaN), 1);
+                if (attrs.has("temperature")) status+=" · Ziel "+SensorPresentation.decimal(attrs.optDouble("temperature", Double.NaN), 1);
                 else if (attrs.has("target_temp_low")
                         &&attrs.has("target_temp_high")) status+=" · Soll "+SensorPresentation.decimal(attrs.optDouble("target_temp_low"),
                         1)+"–"+SensorPresentation.decimal(attrs.optDouble("target_temp_high"), 1);
+                String[] act=ClimateModel.activity(attrs.optString("hvac_action"));
+                if (act!=null&&!act[1].equals("muted")) status+=" · "+act[0].toLowerCase(java.util.Locale.GERMAN);
             }
             if (domain.equals("sensor")||domain.equals("binary_sensor")) status=ha.ready?SensorPresentation.value(entity, state)
                     :"Nicht verbunden";
@@ -151,6 +154,12 @@ abstract class DeviceCardScreens extends HomeScreens {
             Object value=attrs.opt(card.optString("attribute"));
             status=value==null||value==JSONObject.NULL?"Nicht verfügbar":String.valueOf(value);
         }
+        if ((domain.equals("sensor")||domain.equals("binary_sensor"))&&!local) {
+            String byClass=EntityNames.sensorIcon(attrs.optString("device_class"));
+            if (!byClass.isEmpty()) icon=byClass;
+        }
+        name=EntityNames.readable(name, (domain.equals("light")?"Licht":domain.equals("cover")?"Beschattung":"Gerät")
+                +(local?" "+uid:""));
         CompactDeviceCard tile=new CompactDeviceCard(this, name, icon, status, tint, ()->openDetails(card), page.equals("favorites"));
         tile.setContentDescription(local?"KNX-Gerät: "+uid:entity.isEmpty()?"Übersicht: "+name:"Entität: "+entity);
         final String object=uid;
@@ -161,7 +170,12 @@ abstract class DeviceCardScreens extends HomeScreens {
                         "1".equals(playing)?"Pause":"Wiedergabe starten", "c02", "1".equals(playing)?"0":"1", "1".equals(playing));
             } else if (domain.equals("light")&&(raw.equals("on")||raw.equals("off"))) compactKnxAction(tile, object, "power",
                     raw.equals("on")?"Licht ausschalten":"Licht einschalten", "c01", raw.equals("on")?"0":"1", raw.equals("on"));
-            else if (domain.equals("cover")) {
+            else if (domain.equals("light")&&knx.live()) {
+                // Unknown state: offer both instead of nothing.
+                compactKnxAction(tile, object, "text:Ein", "Licht einschalten", "c01", "1", false);
+                compactKnxAction(tile, object, "text:Aus", "Licht ausschalten", "c01", "0", false);
+            } else if (domain.equals("cover")) {
+                if (knx.live()) tile.bar(knxOpening(object, "a02")/100);
                 compactKnxAction(tile, object, "up", "Öffnen", CoverCommands.key(knx.metadata(object).optString("ofun"), "open"),
                         CoverCommands.value(knx.metadata(object).optString("ofun"), "open"), false);
                 compactKnxAction(tile, object, "stop", "Stopp", "c02", "33", false);
@@ -179,8 +193,23 @@ abstract class DeviceCardScreens extends HomeScreens {
                 if (raw.equals("on")||raw.equals("off")) compactHaAction(tile, entity, "power",
                         raw.equals("on")?"Ausschalten":"Einschalten", raw.equals("on")?"turn_off":"turn_on", new JSONObject(),
                         raw.equals("on"));
+                else if (ha.ready&&state!=null&&!raw.equals("unavailable")) {
+                    compactHaAction(tile, entity, "text:Ein", "Einschalten", "turn_on", new JSONObject(), false);
+                    compactHaAction(tile, entity, "text:Aus", "Ausschalten", "turn_off", new JSONObject(), false);
+                }
+                break;
+            case "climate":
+                if (HaCommands.feature(attrs, 1)&&!ClimateModel.isRange(state)) {
+                    for (int direction:new int[]{-1, 1}) {
+                        JSONObject payload=ClimateModel.adjusted(attrs, "temperature", direction);
+                        tile.action(direction<0?"minus":"plus", direction<0?"Zieltemperatur senken":"Zieltemperatur erhöhen",
+                                ClimateModel.target(attrs, payload)&&haCan(entity, "set_temperature", payload)&&!ha.busy(entity), false,
+                                ()->haSend(entity, "set_temperature", payload));
+                    }
+                }
                 break;
             case "cover":
+                tile.bar(attrs.optDouble("current_position", Double.NaN)/100);
                 compactHaAction(tile, entity, "up", "Öffnen", "open_cover", new JSONObject(), false);
                 compactHaAction(tile, entity, "stop", "Stopp", "stop_cover", new JSONObject(), false);
                 compactHaAction(tile, entity, "down", "Schließen", "close_cover", new JSONObject(), false);
@@ -459,8 +488,8 @@ abstract class DeviceCardScreens extends HomeScreens {
                 :(card.optString("attribute").isEmpty()?StateLabels.display(String.valueOf(value)):String.valueOf(value));
         if (!a.optString("unit_of_measurement").isEmpty()) label+=" "+a.optString("unit_of_measurement");
         if (!card.optString("attribute").isEmpty()||domain.equals("climate")&&state==null
-                ||!Arrays.asList("sensor", "binary_sensor", "climate")
-                .contains(domain)) c.addView(text(this, label, 22, ha.ready?TEXT:MUTED));
+                ||!Arrays.asList("sensor", "binary_sensor", "climate", "cover")
+                .contains(domain)||domain.equals("cover")&&!page.equals("detail")) c.addView(text(this, label, 22, ha.ready?TEXT:MUTED));
         if (ha.busy(entity)) {
             gap(c, 8);
             c.addView(text(this, "Warte auf gemeldeten Status …", 12, CYAN));
@@ -477,6 +506,13 @@ abstract class DeviceCardScreens extends HomeScreens {
         if (domain.equals("weather")) nativeCards.weather(c, entity);
         if (domain.equals("media_player")) nativeCards.artwork(c, entity);
         if (hasCardFeature(card, "trend-graph")) nativeCards.trend(c, entity, page.equals("detail"));
+        if (control&&domain.equals("cover")&&page.equals("detail")&&state!=null) {
+            gap(c, 8);
+            c.addView(haCoverPanel(entity, state, a));
+            gap(c, 12);
+            c.addView(text(this, config.roomName(effectiveRoom(card)), 11, MUTED));
+            return c;
+        }
         if (control) {
             gap(c, 12);
             if (!page.equals("detail")
@@ -496,6 +532,40 @@ abstract class DeviceCardScreens extends HomeScreens {
         gap(c, 12);
         c.addView(text(this, config.roomName(effectiveRoom(card)), 11, MUTED));
         return c;
+    }
+
+    private CoverPanel haCoverPanel(String entity, JSONObject state, JSONObject a) {
+        String deviceClass=a.optString("device_class");
+        return new CoverPanel(this, a.optDouble("current_position", Double.NaN), a.optDouble("current_tilt_position", Double.NaN),
+                state.optString("state"), Arrays.asList("garage", "gate", "door").contains(deviceClass), new CoverPanel.Host() {
+            public boolean enabled() {
+                return haCan(entity, "open_cover", new JSONObject())&&!ha.busy(entity);
+            }
+            public boolean stopEnabled() {
+                return haCan(entity, "stop_cover", new JSONObject());
+            }
+            public void open() {
+                haSend(entity, "open_cover", new JSONObject());
+            }
+            public void stop() {
+                haSend(entity, "stop_cover", new JSONObject());
+            }
+            public void close() {
+                haSend(entity, "close_cover", new JSONObject());
+            }
+            public boolean canPosition() {
+                return haCan(entity, "set_cover_position", data("position", 50))&&Double.isFinite(a.optDouble("current_position", Double.NaN));
+            }
+            public void position(int opening) {
+                haSend(entity, "set_cover_position", data("position", opening));
+            }
+            public boolean canTilt() {
+                return haCan(entity, "set_cover_tilt_position", data("tilt_position", 50));
+            }
+            public void tilt(int opening) {
+                haSend(entity, "set_cover_tilt_position", data("tilt_position", opening));
+            }
+        });
     }
 
     private boolean hasCardFeature(JSONObject card, String type) {
@@ -571,17 +641,7 @@ abstract class DeviceCardScreens extends HomeScreens {
         String entity=detailCard.optString("entity_id"), source=EntitySync.source(entityModel(entity));
         JSONObject state=ha.states.get(entity), attributes=HaCommands.attrs(state);
         String domain=EntitySync.domain(entity);
-        if (!source.equals("knx")&&domain.equals("cover")) {
-            LinearLayout panels=row(this);
-            panels.setGravity(Gravity.TOP);
-            LinearLayout preview=card(this);
-            preview.addView(text(this, domain.equals("cover")?"Beschattung":"Raumklima", 24, TEXT));
-            DeviceVisuals visual=new DeviceVisuals(this, domain, attributes, state==null?"":state.optString("state"));
-            preview.addView(visual, new LinearLayout.LayoutParams(-1, dp(this, 320)));
-            addCard(panels, preview);
-            addCard(panels, haCard(detailCard));
-            content.addView(panels);
-        } else content.addView(haCard(detailCard));
+        content.addView(haCard(detailCard));
     }
 
     FrameLayout favoriteButton(boolean local, String id) {
@@ -681,7 +741,7 @@ abstract class DeviceCardScreens extends HomeScreens {
         JSONObject a=HaCommands.attrs(state);
         String domain=EntitySync.domain(entity);
         if (domain.equals("climate")) {
-            c.addView(text(this, ha.ready?StateLabels.display(state.optString("state")):"Nicht verbunden", 15, MUTED));
+            if (!ha.ready) c.addView(text(this, "Nicht verbunden", 15, MUTED));
             DeviceControls.climate(this, c, state, ClimateModel.unit(a, ha.temperatureUnit), deviceControls(entity));
             return;
         }

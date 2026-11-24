@@ -15,7 +15,19 @@ final class StateLabels {
             case "fan_only":
                 return "Nur Lüften";
             case "eco":
+            case "economy":
                 return "Sparen";
+            case "standby":
+                return "Standby";
+            case "building_protection":
+            case "frost_protection":
+                return "Frostschutz";
+            case "boost":
+                return "Boost";
+            case "home":
+                return "Zuhause";
+            case "night":
+                return "Nacht";
             case "comfort":
                 return "Komfort";
             case "forward":
