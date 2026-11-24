@@ -7,6 +7,9 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- Calendar page: the header shows the date under a weekday instead of repeating
+  it, and the new-event dialog spaces its date and time buttons.
+
 ## 0.1.54 — 2026-11-24
 
 _Panel app 0.1.54._

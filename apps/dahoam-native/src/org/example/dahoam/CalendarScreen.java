@@ -247,7 +247,10 @@ final class CalendarScreen {
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         titles.addView(title);
         gap(titles, 4);
-        titles.addView(text(activity, CalendarModel.dateLabel(selected), 13, MUTED));
+        // "Heute" → "Dienstag, 24. November"; a weekday title → "28. November 2026".
+        boolean relative=!CalendarModel.dayLabel(selected, today).equals(selected.format(java.time.format.DateTimeFormatter.ofPattern("EEEE", CalendarModel.DE)));
+        titles.addView(text(activity, relative?CalendarModel.dateLabel(selected):selected.format(java.time.format.DateTimeFormatter
+                .ofPattern("d. MMMM yyyy", CalendarModel.DE)), 13, MUTED));
         header.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
         JSONObject target=defaultSource();
         if (target!=null) {
@@ -362,6 +365,15 @@ final class CalendarScreen {
         return row;
     }
 
+    /** Half-width button with a gap between the pair and room between rows. */
+    private LinearLayout.LayoutParams half(boolean first) {
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0, -2, 1);
+        p.rightMargin=first?dp(activity, 6):0;
+        p.leftMargin=first?0:dp(activity, 6);
+        p.topMargin=p.bottomMargin=dp(activity, 4);
+        return p;
+    }
+
     private static GradientDrawable oval(int color) {
         GradientDrawable d=new GradientDrawable();
         d.setShape(GradientDrawable.OVAL);
@@ -397,13 +409,13 @@ final class CalendarScreen {
         LinearLayout dates=row(activity);
         TextView dateButton=button(activity, "", ()->{});
         TextView lastButton=button(activity, "", ()->{});
-        dates.addView(dateButton, new LinearLayout.LayoutParams(0, -2, 1));
-        dates.addView(lastButton, new LinearLayout.LayoutParams(0, -2, 1));
+        dates.addView(dateButton, half(true));
+        dates.addView(lastButton, half(false));
         LinearLayout times=row(activity);
         TextView fromButton=button(activity, "", ()->{});
         TextView toButton=button(activity, "", ()->{});
-        times.addView(fromButton, new LinearLayout.LayoutParams(0, -2, 1));
-        times.addView(toButton, new LinearLayout.LayoutParams(0, -2, 1));
+        times.addView(fromButton, half(true));
+        times.addView(toButton, half(false));
         settingsLabel(form, "Wann");
         form.addView(dates);
         form.addView(times);
