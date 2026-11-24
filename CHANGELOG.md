@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+## 0.1.54 — 2026-11-24
+
+_Panel app 0.1.54._
+
 - New **Calendar** page on the panel, in its own sidebar entry. It shows a month
   overview with coloured markers beside an agenda for the chosen day and the
   following week, and appears once a calendar is configured.
