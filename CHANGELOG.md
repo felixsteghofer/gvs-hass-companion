@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+## 0.1.55 — 2026-11-24
+
+_Panel app 0.1.55._
+
 - The panel's Kalender page has three views, switched at the top and remembered
   on the panel: **Monat + Tag** (month overview beside the day's agenda),
   **Monat** (full month with event titles in each day) and **Woche** (seven day
