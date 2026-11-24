@@ -264,6 +264,10 @@ public final class MainActivity extends SettingsScreens {
             public void settingsRequested() {
                 syncPanelSettings();
             }
+            public void shoppingChanged() {
+                updateShoppingNav();
+                if (page.equals("shopping")&&shoppingScreen!=null) shoppingScreen.update();
+            }
             public void changed() {
                 boolean statusChanged=ha!=null&&ha.ready!=lastHaReady;
                 String status=ha==null?"":ha.status()+":"+ha.detail()+":"+ha.states.size();
@@ -901,7 +905,7 @@ public final class MainActivity extends SettingsScreens {
         homeSummaryLabels.clear();
         if (root==null) createShell();
         String title=page.equals("home")?"Zuhause":page.equals("room")?config.roomName(room):page.equals("detail")?(detailCard!=null
-                &&RoomLighting.is(detailCard)?"Beleuchtung":"Gerät im Detail"):page.equals("devices")?"Geräte":page.equals("favorites")?"Favoriten":page.equals("calendar")?"Kalender":page.equals("home_topic")?HomeLayout.title(homeTopic):"Einstellungen";
+                &&RoomLighting.is(detailCard)?"Beleuchtung":"Gerät im Detail"):page.equals("devices")?"Geräte":page.equals("favorites")?"Favoriten":page.equals("calendar")?"Kalender":page.equals("shopping")?"Einkaufsliste":page.equals("home_topic")?HomeLayout.title(homeTopic):"Einstellungen";
         pageTitle.setText(title);
         String nextRotaryScope=rotaryScreen();
         if (!nextRotaryScope.equals(rotaryScope)) {
@@ -918,6 +922,7 @@ public final class MainActivity extends SettingsScreens {
         if (layoutDone!=null) layoutDone.setVisibility(layoutEditScope.isEmpty()?View.INVISIBLE:View.VISIBLE);
         LinearLayout calendarNav=navigationItems.get("calendar");
         if (calendarNav!=null) calendarNav.setVisibility(CalendarScreen.available(ha)||page.equals("calendar")?View.VISIBLE:View.GONE);
+        updateShoppingNav();
         String selectedNav=page.equals("home_topic")||page.equals("room")?"home":page;
         if (!activeNav.equals(selectedNav)) {
             activeNav=selectedNav;
@@ -956,6 +961,9 @@ public final class MainActivity extends SettingsScreens {
                 break;
             case "calendar":
                 calendarView();
+                break;
+            case "shopping":
+                shoppingView();
                 break;
             case "home_topic":
                 homeTopicView();
@@ -997,6 +1005,7 @@ public final class MainActivity extends SettingsScreens {
         nav("☷  Geräte", "devices");
         nav("☆  Favoriten", "favorites");
         nav("▦  Kalender", "calendar");
+        nav("🛒  Einkaufsliste", "shopping");
         View space=new View(this);
         sidebar.addView(space, new LinearLayout.LayoutParams(1, 0, 1));
         nav("⚙  Einstellungen", "settings");
@@ -1015,7 +1024,7 @@ public final class MainActivity extends SettingsScreens {
         menuSize.rightMargin=dp(this, 12);
         header.addView(menuButton, menuSize);
         String title=page.equals("home")?"Zuhause":page.equals("room")?config.roomName(room):page.equals("detail")?(detailCard!=null
-                &&RoomLighting.is(detailCard)?"Beleuchtung":"Gerät im Detail"):page.equals("devices")?"Geräte":page.equals("favorites")?"Favoriten":page.equals("calendar")?"Kalender":page.equals("home_topic")?HomeLayout.title(homeTopic):"Einstellungen";
+                &&RoomLighting.is(detailCard)?"Beleuchtung":"Gerät im Detail"):page.equals("devices")?"Geräte":page.equals("favorites")?"Favoriten":page.equals("calendar")?"Kalender":page.equals("shopping")?"Einkaufsliste":page.equals("home_topic")?HomeLayout.title(homeTopic):"Einstellungen";
         pageTitle=text(this, title, 28, TEXT);
         header.addView(pageTitle, new LinearLayout.LayoutParams(0, -2, 1));
         badge=text(this, (knx.mock?(knx.live()?"KNX · SIMULATION · online":"KNX · SIMULATION · offline")
@@ -1048,6 +1057,39 @@ public final class MainActivity extends SettingsScreens {
     }
 
     private CalendarScreen calendarScreen;
+    private ShoppingScreen shoppingScreen;
+    private TextView shoppingCount;
+
+    /** Show the entry only with a configured list; its open count sits on the right. */
+    private void updateShoppingNav() {
+        LinearLayout item=navigationItems.get("shopping");
+        if (item==null) return;
+        item.setVisibility(ShoppingScreen.available(ha)||page.equals("shopping")?View.VISIBLE:View.GONE);
+        if (shoppingCount==null||shoppingCount.getParent()!=item) { // The sidebar is rebuilt on theme changes.
+            shoppingCount=text(this, "", 13, MUTED);
+            shoppingCount.setGravity(android.view.Gravity.END);
+            item.addView(shoppingCount, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        int open=ShoppingScreen.openCount(ha);
+        shoppingCount.setText(open>0?String.valueOf(open):"");
+    }
+
+    private void shoppingView() {
+        if (!ShoppingScreen.available(ha)) {
+            LinearLayout panel=card(this);
+            panel.addView(Icons.view(this, "cart", MUTED, 40, false));
+            gap(panel, 12);
+            boolean waiting=!ha.ready||!ha.profileReady();
+            panel.addView(text(this, waiting?"Einkaufsliste wird geladen …":"Keine Einkaufsliste eingerichtet", 20, TEXT));
+            gap(panel, 6);
+            panel.addView(text(this, waiting?"Die Verbindung zu Home Assistant wird hergestellt."
+                    :"Die Liste wird in Home Assistant für dieses Panel gewählt: Panel-Einstellungen → Shopping list.", 14, MUTED));
+            appendSettingsCard(content, panel);
+            return;
+        }
+        if (shoppingScreen==null) shoppingScreen=new ShoppingScreen(this, ha, ()->knx.interactionTest);
+        shoppingScreen.build(content);
+    }
 
     private void calendarView() {
         if (!CalendarScreen.available(ha)) {
@@ -1075,7 +1117,7 @@ public final class MainActivity extends SettingsScreens {
     }
 
     private void nav(String label, String id) {
-        String[] names={"home", "devices", "favorites", "calendar", "settings", "gvs"}, icons={"home", "devices", "star", "calendar", "settings", "source-display"};
+        String[] names={"home", "devices", "favorites", "calendar", "shopping", "settings", "gvs"}, icons={"home", "devices", "star", "calendar", "cart", "settings", "source-display"};
         String icon="home";
         for (int i=0;i<names.length;i++) if (names[i].equals(id)) icon=icons[i];
         boolean active=page.equals(id);

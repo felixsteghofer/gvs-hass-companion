@@ -5,7 +5,7 @@ import org.json.*;
 /** Last dashboard destination, independent of exported configuration and credentials. */
 final class DashboardLocation {
     static JSONObject capture(String page, String room, String filter, String topic, String domain, String device) throws JSONException {
-        if (!Arrays.asList("home", "favorites", "devices", "room", "home_topic", "calendar").contains(page)) return null;
+        if (!Arrays.asList("home", "favorites", "devices", "room", "home_topic", "calendar", "shopping").contains(page)) return null;
         return new JSONObject().put("page", page).put("room", room).put("filter", filter)
                 .put("topic", topic).put("domain", domain).put("device", device);
     }

@@ -26,8 +26,9 @@ def test_checklist_all_done_and_next_step():
         "install": "Panel app installed.", "activate": "Panel app selected as Home.",
         "signin": "Signed in and connected.", "entities": "125 entities configured for this panel.", "project": "“Dahoam” imported.",
         "mappings": "12 approved · 0 ready to review · 6 need attention", "doorbell": "Configured and saved on the panel.", "cards": "1 custom card.",
-        "calendar": "Optional: Home Assistant calendars or ICS links."}
-    assert [i["id"] for i in c["items"]] == ["install", "signin", "entities", "project", "mappings", "activate", "doorbell", "cards", "calendar"]
+        "calendar": "Optional: Home Assistant calendars or ICS links.",
+        "shopping": "Optional: one Home Assistant to-do list, kept in sync with the panel."}
+    assert [i["id"] for i in c["items"]] == ["install", "signin", "entities", "project", "mappings", "activate", "doorbell", "cards", "calendar", "shopping"]
 
 
 def test_checklist_reports_test_mode_open_mappings_and_new_panels():

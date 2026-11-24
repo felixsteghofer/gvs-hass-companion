@@ -7,6 +7,15 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- New **Einkaufsliste** page on the panel, shown once a list is chosen. It shows
+  one Home Assistant to-do list: add items, tick them off (and back), and clear
+  done items. Changes made anywhere (panel, HA app, voice, automations) appear
+  on the panel straight away. The sidebar entry shows the number of open items.
+- Choose the list under the new **Shopping list** tab on the HA panel page. Only
+  lists that allow adding and checking off items can be chosen; clearing done
+  items also needs delete support. The panel account needs control permission
+  to change the list. Interaction test mode never changes the list.
+
 ## 0.1.55 — 2026-11-24
 
 _Panel app 0.1.55._

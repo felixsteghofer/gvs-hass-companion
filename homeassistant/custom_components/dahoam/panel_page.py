@@ -14,6 +14,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 from .calendars import MAX_SOURCES, check_feed, describe, entry_calendars, validate_calendars, writable
 from .cards import entry_cards, profile_options, validate_cards
+from .shopping import check_list, describe as describe_shopping
 from .const import DOMAIN
 from .deployment import KEY as DEPLOYMENT
 from .knx import async_s7_detection
@@ -111,6 +112,9 @@ def checklist(state):
         {"id": "calendar", "title": "Add calendars", "tab": "calendar", "optional": True, "done": bool(state.get("calendars")),
          "detail": (f"{len(state['calendars'])} calendar{'s' if len(state['calendars']) != 1 else ''} on the panel’s Calendar page."
                     if state.get("calendars") else "Optional: Home Assistant calendars or ICS links.")},
+        {"id": "shopping", "title": "Choose a shopping list", "tab": "shopping", "optional": True, "done": bool(state.get("shopping")),
+         "detail": (f"“{state['shopping']['name']}” on the panel." if state.get("shopping")
+                    else "Optional: one Home Assistant to-do list, kept in sync with the panel.")},
     ]
     if mapping.get("detection", {}).get("status") == "ambiguous":
         items.insert(4, {"id": "s7", "title": "Choose the S7 in the ETS project", "tab": "knx", "done": False,
@@ -169,6 +173,7 @@ async def overview(hass, panel):
         "entities": len(snapshot["entities"]), "controls": len(snapshot["controls"]),
         "sync_targets": entry.options.get("sync_targets", {}), "cards": entry_cards(entry),
         "calendars": [describe(hass, source, entry.options.get("default_calendar")) for source in entry_calendars(entry)],
+        "shopping": describe_shopping(hass, entry),
         "deployment": {k: dep.get(k) for k in ("status", "mode", "running", "app_installed", "app_sha256", "bundled_app",
                                                  "installed_app_version", "bundled_app_version", "app_current",
                                                  "host", "action", "error")},
@@ -322,6 +327,22 @@ async def page_calendar_default(hass, panel, msg):
     return await overview(hass, panel)
 
 
+@command({vol.Required("type"): "dahoam/page/shopping", vol.Required("profile_id"): str, vol.Required("entity_id"): str})
+async def page_shopping(hass, panel, msg):
+    """Choose the panel's shopping list (one HA to-do list), or clear it with an empty value."""
+    options = dict(panel.entry.options)
+    if msg["entity_id"]:
+        try:
+            check_list(hass, msg["entity_id"])
+        except ValueError as error:
+            raise PageError(str(error)) from None
+        options["shopping_list"] = msg["entity_id"]
+    else:
+        options.pop("shopping_list", None)
+    write(hass, panel, options)
+    return await overview(hass, panel)
+
+
 @command({vol.Required("type"): "dahoam/page/project", vol.Required("profile_id"): str, vol.Required("file_id"): str,
           vol.Optional("password", default=""): str})
 async def page_project(hass, panel, msg):
@@ -397,6 +418,6 @@ async def async_register_page(hass):
     await panel_custom.async_register_panel(hass, frontend_url_path=URL_PATH, webcomponent_name="dahoam-panel",
                                             module_url=f"/dahoam/panel.js?v={VERSION}", require_admin=True,
                                             config={"version": VERSION})
-    for handler in (page_list, page_get, page_targets, page_card, page_card_delete, page_calendar, page_calendar_delete, page_calendar_default,
+    for handler in (page_list, page_get, page_targets, page_card, page_card_delete, page_calendar, page_calendar_delete, page_calendar_default, page_shopping,
                     page_project, page_s7, page_account, page_inventory_approve):
         websocket_api.async_register_command(hass, handler)

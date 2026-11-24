@@ -174,6 +174,11 @@ final class Icons extends View {
                 line(12, 18, 12, 22);
                 line(8, 22, 16, 22);
                 break;
+            case "cart":
+                path(2, 4, 5, 4, 7.5f, 15, 18.5f, 15, 21, 7, 6, 7);
+                circle(9, 19.5f, 1.5f);
+                circle(17, 19.5f, 1.5f);
+                break;
             case "calendar":
                 rect(3, 5, 21, 21);
                 line(3, 10, 21, 10);

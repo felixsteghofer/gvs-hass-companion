@@ -66,6 +66,9 @@ async def main():
    # Synthetic calendars: one accepts new events (CREATE_EVENT), one is read-only.
    hass.states.async_set('calendar.family','off',{'friendly_name':'Family','supported_features':7})
    hass.states.async_set('calendar.holidays','off',{'friendly_name':'Holidays','supported_features':0})
+   # Synthetic to-do lists: one editable (create/delete/update), one read-only.
+   hass.states.async_set('todo.groceries','3',{'friendly_name':'Groceries','supported_features':7})
+   hass.states.async_set('todo.readonly','0',{'friendly_name':'Read only','supported_features':0})
    await hass.async_start()
    if os.environ.get('DAHOAM_TEST_DISCOVERY'):
     # A real DHCP discovery of a synthetic GVS-block MAC on a documentation address.

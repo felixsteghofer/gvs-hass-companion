@@ -2,7 +2,7 @@ import {confirmAction, nativeCards} from "./ha-ui.js?v=0.1.55";
 /* GVS Hass Companion panel page: overview, setup checklist and settings for one panel (admin only).
  * Route: /dahoam/<entry_id>/<tab>. Existing editors (mappings, doorbell, installer) are embedded. */
 const VERSION = new URL(import.meta.url).searchParams.get("v") || "dev";
-const TABS = [["overview", "Overview"], ["display", "Show on panel"], ["calendar", "Calendar"], ["knx", "KNX"], ["doorbell", "Doorbell"], ["maintenance", "Maintenance"]];
+const TABS = [["overview", "Overview"], ["display", "Show on panel"], ["calendar", "Calendar"], ["shopping", "Shopping list"], ["knx", "KNX"], ["doorbell", "Doorbell"], ["maintenance", "Maintenance"]];
 const EDITORS = {
   knx: ["mapping-workspace.js", "dahoam-mapping-workspace"],
   doorbell: ["bell-workspace.js", "dahoam-bell-workspace"],
@@ -122,12 +122,13 @@ class DahoamPanel extends HTMLElement {
   }
   async navigate(tab) {
     const editor = this.editors[this.tab];
-    if (editor?.saving || editor?.busy || this.savingTargets || this.savingCard || this.savingCalendar || this.savingAccount || this.savingS7 || this.importingProject) {
+    if (editor?.saving || editor?.busy || this.savingShopping || this.savingTargets || this.savingCard || this.savingCalendar || this.savingAccount || this.savingS7 || this.importingProject) {
       this.render(); return;
     }
     const root = this.tabPanel(this.tab);
     const dirty = editor?.dirty
       || this.tab === "display" && (this.draftTargets || this.editingCard)
+      || this.tab === "shopping" && this.shoppingDraft !== undefined
       || this.tab === "maintenance" && this.accountDraft
       || this.tab === "knx" && (this.s7Draft || root.querySelector("#knxproj")?.files.length || root.querySelector("#knxpass")?.value);
     if (dirty && !await confirmAction(this, "Unsaved changes", "Discard unsaved changes on this tab?", "Discard")) {
@@ -135,6 +136,7 @@ class DahoamPanel extends HTMLElement {
     }
     if (dirty) {
       editor?.discardDraft?.();
+      if (this.tab === "shopping") { this.shoppingDraft = undefined; delete root.dataset.view; }
       if (this.tab === "display") {
         this.draftTargets = null; this.editingCard = null; this.targetError = "";
         root.innerHTML = ""; delete root.dataset.built;
@@ -194,7 +196,7 @@ class DahoamPanel extends HTMLElement {
     const conn = this.shadowRoot.querySelector("#conn");
     conn.textContent = s.connected ? "Connected" : `Offline · last seen ${ago(s.last_seen)}`;
     conn.className = "pill " + (s.connected ? "ok" : "warn");
-    ({overview: () => this.renderOverview(), display: () => this.renderDisplay(), calendar: () => this.renderCalendarTab(), knx: () => this.renderKnx(),
+    ({overview: () => this.renderOverview(), display: () => this.renderDisplay(), calendar: () => this.renderCalendarTab(), shopping: () => this.renderShoppingTab(), knx: () => this.renderKnx(),
       doorbell: () => this.renderEditorTab("doorbell"), maintenance: () => this.renderMaintenance()})[this.tab]();
     nativeCards(this.shadowRoot);
   }
@@ -328,6 +330,62 @@ class DahoamPanel extends HTMLElement {
       await this.call("dahoam/page/calendar_default", {calendar_id: value, message: value ? "Default calendar saved." : "The panel no longer creates events."});
       this.savingDefault = false; delete box.dataset.view; this.render();
     });
+  }
+  /** Shopping list tab: one HA to-do list, kept in sync with the panel's Einkaufsliste page. */
+  async renderShoppingTab() {
+    const s = this.state, root = this.tabPanel("shopping"), list = s.shopping;
+    if (!root.dataset.built) {
+      root.dataset.built = "1";
+      root.innerHTML = `
+        <div class="card"><h2>Shopping list on the panel</h2>
+          <p class="muted intro">The panel shows one Home Assistant to-do list as its <strong>Einkaufsliste</strong> page. Items added or checked off on the panel, in the Home Assistant app or by voice appear everywhere straight away.</p>
+          <div id="shopping-status"></div>
+          <div id="shopping-picker"></div><ha-alert id="shopping-error" alert-type="error" role="alert" hidden></ha-alert>
+          <div class="actions"><ha-button appearance="accent" id="shopping-save" disabled>Save</ha-button><ha-button appearance="plain" id="shopping-remove">Remove from panel</ha-button></div></div>
+        <div class="card"><h2>Which lists work</h2><p class="muted">The list must allow adding items and checking them off, for example the Shopping list, Local To-do, Bring!, Todoist or Google Tasks integrations. Clearing done items on the panel also needs a list that allows deleting.</p></div>`;
+      root.querySelector("#shopping-save").onclick = () => this.saveShopping(this.shoppingDraft ?? "");
+      root.querySelector("#shopping-remove").onclick = async () => {
+        if (await confirmAction(this, "Remove shopping list", `Remove “${this.state.shopping?.name}” from this panel? The list itself is not changed.`, "Remove"))
+          this.saveShopping("");
+      };
+    }
+    const view = JSON.stringify([list, this.shoppingDraft, !!this.savingShopping, this.shoppingError || ""]);
+    if (root.dataset.view === view) return;
+    root.dataset.view = view;
+    const status = root.querySelector("#shopping-status");
+    const can = list && [list.can_add && "add items", list.can_check && "check off", list.can_clear && "clear done items"].filter(Boolean);
+    status.innerHTML = !list ? '<p class="muted">No list chosen. The panel hides its Einkaufsliste entry until you choose one.</p>'
+      : !list.available ? `<p class="warn">“${esc(list.entity_id)}” is not available in Home Assistant right now.</p>`
+      : `<div class="calendar list-status"><ha-icon icon="mdi:cart-outline"></ha-icon><div><strong>${esc(list.name)}</strong><small>${esc(list.entity_id)}${list.open !== null ? ` · ${list.open} open` : ""} · the panel can ${esc(can.join(", "))}</small></div></div>`;
+    root.querySelector("#shopping-remove").hidden = !list;
+    const save = root.querySelector("#shopping-save");
+    save.disabled = this.shoppingDraft === undefined || this.shoppingDraft === (list?.entity_id || "") || !!this.savingShopping;
+    save.textContent = list ? "Change list" : "Save";
+    const error = root.querySelector("#shopping-error");
+    error.textContent = this.shoppingError || ""; error.hidden = !this.shoppingError;
+    const holder = root.querySelector("#shopping-picker");
+    if (!holder.firstChild) {
+      if (!(await loadForms())) { holder.innerHTML = '<p class="error">The list picker could not be loaded. Reload the page and try again.</p>'; return; }
+      const picker = document.createElement("ha-selector");
+      picker.hass = this._hass; picker.selector = {entity: {domain: "todo"}}; picker.label = "To-do list";
+      picker.addEventListener("value-changed", (event) => {
+        this.shoppingDraft = event.detail.value || ""; this.shoppingError = ""; this.renderShoppingTab();
+      });
+      holder.append(picker);
+    }
+    const picker = holder.firstChild;
+    picker.value = this.shoppingDraft ?? list?.entity_id ?? "";
+    picker.disabled = !!this.savingShopping;
+  }
+  async saveShopping(entityId) {
+    if (this.savingShopping) return;
+    this.savingShopping = true; this.shoppingError = ""; this.renderShoppingTab();
+    const saved = await this.call("dahoam/page/shopping", {entity_id: entityId,
+      message: entityId ? "Shopping list saved. The panel shows it on its next sync." : "Shopping list removed from the panel.",
+      onError: (detail) => { this.shoppingError = detail; }});
+    this.savingShopping = false;
+    if (saved) this.shoppingDraft = undefined;
+    this.renderShoppingTab();
   }
   /** Add/edit in a dialog, so the form opens where the user is and needs no scrolling. */
   async editCalendar(value, id) {
@@ -571,7 +629,7 @@ class DahoamPanel extends HTMLElement {
       ul.list{list-style:none;padding:0;margin:0}ul.list li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--divider-color,#eee)}ul.list li .actions{margin:0}ul.list small{display:block;color:var(--secondary-text-color)}
       .calendar{display:flex;align-items:center;gap:12px;min-width:0}.swatch{width:14px;height:14px;border-radius:50%;flex-shrink:0}.calendar .pill{margin-left:6px;font-weight:400;padding:1px 8px;font-size:11px;vertical-align:1px}.calendar small{margin-top:3px}
       .intro{margin:4px 0 12px}.empty{display:flex;gap:16px;align-items:center;padding:16px;border:1px dashed var(--divider-color,#ddd);border-radius:12px;margin-top:12px}.empty ha-icon{color:var(--secondary-text-color);--mdc-icon-size:36px}.empty p{margin:0}
-      #calendar-default ha-select{max-width:420px}
+      #calendar-default ha-select{max-width:420px}#shopping-picker{max-width:520px}.list-status{margin:8px 0 12px}.list-status ha-icon{color:var(--primary-color)}.list-status small{display:block;color:var(--secondary-text-color);margin-top:2px}
       .editor{border-top:1px solid var(--divider-color,#eee);margin-top:12px;padding-top:12px}
       label{display:block;margin:10px 0 4px}select{display:block;box-sizing:border-box;width:100%;margin-top:4px;padding:10px;font:inherit;color:inherit;background:var(--card-background-color,#fff);border:1px solid var(--divider-color,#ddd);border-radius:8px}
       details summary{cursor:pointer;color:var(--accent);margin:8px 0}

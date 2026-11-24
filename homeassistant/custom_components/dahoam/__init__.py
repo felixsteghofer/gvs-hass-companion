@@ -36,6 +36,8 @@ async def async_setup(hass, config):
     register_settings(hass)
     from .calendars import register_calendars
     register_calendars(hass)
+    from .shopping import register_shopping
+    register_shopping(hass)
     from .mapping_workspace import async_register_workspace
     await async_register_workspace(hass)
     from .deployment import async_setup_deployment
@@ -259,6 +261,7 @@ class Panel:
         selected, controls = selected_entities(self.entry.options, entities, devices, areas)
         from .cards import validate_cards, dependencies, resolved_cards, entry_cards, profile_options
         from .calendars import panel_sources
+        from .shopping import panel_info
         cards = validate_cards(entry_cards(self.entry))
         required = dependencies(cards, entities, devices)
         selected |= required
@@ -280,4 +283,5 @@ class Panel:
                 "states": [state.as_dict() for eid in sorted(selected) if (state := self.hass.states.get(eid)) is not None],
                 "controls": sorted(controls),
                 "cards": resolved_cards(cards, entities, devices, selected, controls, areas),
-                "calendars": panel_sources(self.hass, self.entry, user)}
+                "calendars": panel_sources(self.hass, self.entry, user),
+                "shopping_list": panel_info(self.hass, self.entry, user)}

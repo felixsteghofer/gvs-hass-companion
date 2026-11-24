@@ -28,6 +28,8 @@ final class Ha {
         void message(String s);
         /** HA changed a mirrored panel setting; sync now instead of waiting for the next poll. */
         default void settingsRequested() {}
+        /** The shopping list changed (on the panel or anywhere else); items are in {@link Ha#shoppingItems()}. */
+        default void shoppingChanged() {}
     }
 
     interface LedListener {
@@ -228,6 +230,53 @@ final class Ha {
                     .put("status", status), callback);
         } catch (Exception failed) {
             ui.post(()->callback.complete(null, "Profil nicht verfügbar"));
+        }
+    }
+
+    /** The profile's shopping list (name and what the panel may do), or null without one. */
+    JSONObject shopping() {
+        CompanionProfile p=companion;
+        return ready&&profileCurrent&&p!=null?p.data.optJSONObject("shopping_list"):null;
+    }
+
+    private volatile JSONArray shoppingItems;
+    /** Last list HA pushed for the current profile, or null before the first push. */
+    JSONArray shoppingItems() {
+        return shopping()==null?null:shoppingItems;
+    }
+
+    void shoppingItems(JSONArray items) {
+        shoppingItems=items;
+        ui.post(listener::shoppingChanged);
+    }
+
+    /** dahoam/shopping/{items,add,check,clear}; results carry the updated items. */
+    synchronized void shoppingQuery(String action, JSONObject fields, ReadCallback callback) {
+        try {
+            if (!ready||!profileCurrent||profileId().isEmpty()||shopping()==null) throw new IOException();
+            JSONObject query=new JSONObject().put("type", "dahoam/shopping/"+action).put("profile_id", profileId());
+            Iterator<String> keys=fields.keys();
+            while (keys.hasNext()) {
+                String key=keys.next();
+                query.put(key, fields.get(key));
+            }
+            readQuery(query, callback);
+        } catch (Exception failed) {
+            ui.post(()->callback.complete(null, "Einkaufsliste nicht verfügbar"));
+        }
+    }
+
+    /** Ask HA to push the list on this subscription; only current apps understand the event. */
+    private void watchShopping(CompanionProfile profile) {
+        shoppingItems=null;
+        if (profile.data.optJSONObject("shopping_list")==null||subscription<=0) return;
+        try {
+            readQuery(new JSONObject().put("type", "dahoam/shopping/watch").put("profile_id", profileId()).put("subscription", subscription),
+                    (result, error)->{
+                        if (!error.isEmpty()) Logs.ignored("Ha.watchShopping", new IOException("watch"));
+                    });
+        } catch (JSONException invalid) {
+            Logs.ignored("Ha.watchShopping", invalid);
         }
     }
 
@@ -1051,6 +1100,7 @@ final class Ha {
                 retry=0;
                 syncedAt=System.currentTimeMillis();
                 status("connected", "Panel-Profil: "+next.data.optString("name")+" · "+next.entities.size()+" Entitäten");
+                watchShopping(next);
                 ui.post(()->listener.synced(next.data.optJSONArray("floors"), next.data.optJSONArray("areas"),
                         next.data.optJSONArray("entities"), next.data.optJSONArray("devices"), next));
                 return;
@@ -1068,6 +1118,11 @@ final class Ha {
             case "settings":
                 // Only sent to sessions that synced settings, so older apps never receive it.
                 ui.post(listener::settingsRequested);
+                return;
+            case "shopping":
+                // Only sent after dahoam/shopping/watch, so older apps never receive it.
+                JSONArray items=event.optJSONArray("items");
+                if (profileCurrent&&items!=null) shoppingItems(items);
                 return;
             default:
                 throw new JSONException("Unknown companion event");
@@ -1467,7 +1522,8 @@ final class Ha {
         }
         if (!ready||mock
                 ||!(Arrays.asList("dahoam/cards/action", "dahoam/bell/poll", "dahoam/bell/chunk", "dahoam/profiles", "dahoam/settings/sync",
-                "dahoam/calendar/events", "dahoam/calendar/create",
+                "dahoam/calendar/events", "dahoam/calendar/create", "dahoam/shopping/items", "dahoam/shopping/add",
+                "dahoam/shopping/check", "dahoam/shopping/clear", "dahoam/shopping/watch",
                 "recorder/statistics_during_period", "energy/get_prefs", "camera/stream", "media_source/resolve_media").contains(type)
                 ||weatherQuery(payload)||SonosFavorites.query(payload))) {
             ui.post(()->callback.complete(null, "Datenquelle nicht verfügbar"));

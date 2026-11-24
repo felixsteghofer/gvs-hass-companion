@@ -124,6 +124,22 @@ try {
   await picker.evaluate(e=>e.dispatchEvent(new CustomEvent('selected',{detail:{value:''},bubbles:true,composed:true})));
   await root.getByRole('status').filter({hasText:'no longer creates events'}).waitFor();
   assert.equal(await root.getByText('Default for new events',{exact:true}).count(),0);
+  // Shopping list: one HA to-do list; lists that can't be edited are refused.
+  await root.getByRole('tab',{name:'Shopping list'}).click();
+  await page.waitForURL(`**/dahoam/${session.entry_id}/shopping`);
+  await root.getByText('No list chosen',{exact:false}).waitFor();
+  const listPicker=root.locator('#shopping-picker > ha-selector');
+  await listPicker.waitFor();
+  const pick=value=>listPicker.evaluate((e,value)=>e.dispatchEvent(new CustomEvent('value-changed',{detail:{value},bubbles:true,composed:true})),value);
+  await pick('todo.readonly');
+  await root.locator('#shopping-save').click();
+  await root.locator('#shopping-error').getByText('adding items and checking them off',{exact:false}).waitFor();
+  await pick('todo.groceries');
+  await root.locator('#shopping-save').click();
+  await root.getByRole('status').filter({hasText:'Shopping list saved.'}).waitFor();
+  await root.locator('#shopping-status').getByText('Groceries',{exact:true}).waitFor();
+  await root.locator('#shopping-status').getByText('3 open',{exact:false}).waitFor();
+  await page.screenshot({path:output+'/shopping-desktop.png'});
   await root.getByRole('tab',{name:'Show on panel'}).click();
   await page.waitForURL(`**/dahoam/${session.entry_id}/display`);
   // Entity target edits use the same page and survive reloading.

@@ -120,6 +120,7 @@ public final class ModelTest {
         ChartTest.run();
         MowerTest.run();
         CalendarTest.run();
+        ShoppingTest.run();
         System.out.println("Passed location merge/deletion, binding preservation, KNX bounds/protection, entity routing, registry inheritance, HA action and dashboard and CRC checks.");
     }
 }
