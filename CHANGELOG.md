@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+## 0.1.56 — 2026-11-24
+
+_Panel app 0.1.56._
+
 - New **Einkaufsliste** page on the panel, shown once a list is chosen. It shows
   one Home Assistant to-do list: add items, tick them off (and back), and clear
   done items. Changes made anywhere (panel, HA app, voice, automations) appear
