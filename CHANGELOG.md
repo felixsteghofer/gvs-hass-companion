@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+## 0.1.57 — 2026-11-24
+
+_Panel app 0.1.57._
+
 - Einkaufsliste: the keyboard closes as soon as an item is submitted (Done key
   or **Hinzufügen**), instead of staying open until Home Assistant replies.
 
