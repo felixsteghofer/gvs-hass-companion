@@ -648,15 +648,6 @@ final class CalendarScreen {
         return row;
     }
 
-    /** Half-width button with a gap between the pair and room between rows. */
-    private LinearLayout.LayoutParams half(boolean first) {
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0, -2, 1);
-        p.rightMargin=first?dp(activity, 6):0;
-        p.leftMargin=first?0:dp(activity, 6);
-        p.topMargin=p.bottomMargin=dp(activity, 4);
-        return p;
-    }
-
     private static GradientDrawable oval(int color) {
         GradientDrawable d=new GradientDrawable();
         d.setShape(GradientDrawable.OVAL);
@@ -667,130 +658,21 @@ final class CalendarScreen {
     // --- New event ---------------------------------------------------------------
 
     private void createEvent(JSONObject target) {
-        LocalDateTime now=LocalDateTime.now(model==null?ZoneId.systemDefault():model.zone);
-        LocalDate[] date={selected}, last={selected};
-        LocalTime start=selected.equals(now.toLocalDate())?now.toLocalTime().withMinute(0).withSecond(0).withNano(0).plusHours(1)
-                :LocalTime.of(9, 0);
-        LocalTime[] from={start}, to={start.plusHours(1)};
-        boolean[] allDay={false};
-        LinearLayout form=column(activity);
-        form.setPadding(dp(activity, 24), dp(activity, 8), dp(activity, 24), dp(activity, 8));
-        settingsLabel(form, "Titel");
-        EditText title=new EditText(activity);
-        title.setSingleLine(true);
-        title.setHint("z. B. Zahnarzt");
-        title.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        styleSettingsField(title);
-        form.addView(title);
-        CheckBox whole=new CheckBox(activity);
-        whole.setText("Ganztägig");
-        whole.setTextSize(18);
-        whole.setTextColor(TEXT);
-        whole.setMinHeight(dp(activity, 56));
-        gap(form, 8);
-        form.addView(whole);
-        LinearLayout dates=row(activity);
-        TextView dateButton=button(activity, "", ()->{});
-        TextView lastButton=button(activity, "", ()->{});
-        dates.addView(dateButton, half(true));
-        dates.addView(lastButton, half(false));
-        LinearLayout times=row(activity);
-        TextView fromButton=button(activity, "", ()->{});
-        TextView toButton=button(activity, "", ()->{});
-        times.addView(fromButton, half(true));
-        times.addView(toButton, half(false));
-        settingsLabel(form, "Wann");
-        form.addView(dates);
-        form.addView(times);
-        Runnable update=()->{
-            dateButton.setText((allDay[0]?"Von  ":"")+CalendarModel.shortDate(date[0]));
-            lastButton.setText("Bis  "+CalendarModel.shortDate(last[0]));
-            lastButton.setVisibility(allDay[0]?View.VISIBLE:View.GONE);
-            times.setVisibility(allDay[0]?View.GONE:View.VISIBLE);
-            fromButton.setText("Beginn  "+CalendarModel.clock(from[0]));
-            toButton.setText("Ende  "+CalendarModel.clock(to[0])+(to[0].isAfter(from[0])?"":"  (+1 Tag)"));
-        };
-        int style=activity.getResources().getIdentifier(dark?"DahoamDarkSettingsDialog":"DahoamLightSettingsDialog", "style", activity.getPackageName());
-        dateButton.setOnClickListener(v->new DatePickerDialog(activity, style, (picker, y, m, d)->{
-            date[0]=LocalDate.of(y, m+1, d);
-            if (last[0].isBefore(date[0])) last[0]=date[0];
-            update.run();
-        }, date[0].getYear(), date[0].getMonthValue()-1, date[0].getDayOfMonth()).show());
-        lastButton.setOnClickListener(v->new DatePickerDialog(activity, style, (picker, y, m, d)->{
-            last[0]=LocalDate.of(y, m+1, d);
-            update.run();
-        }, last[0].getYear(), last[0].getMonthValue()-1, last[0].getDayOfMonth()).show());
-        fromButton.setOnClickListener(v->new TimePickerDialog(activity, style, (picker, h, m)->{
-            long minutes=java.time.Duration.between(from[0], to[0]).toMinutes();
-            from[0]=LocalTime.of(h, m);
-            to[0]=from[0].plusMinutes(minutes<=0?60:minutes); // keep the duration, like other calendar apps
-            update.run();
-        }, from[0].getHour(), from[0].getMinute(), true).show());
-        toButton.setOnClickListener(v->new TimePickerDialog(activity, style, (picker, h, m)->{
-            to[0]=LocalTime.of(h, m);
-            update.run();
-        }, to[0].getHour(), to[0].getMinute(), true).show());
-        whole.setOnCheckedChangeListener((button, checked)->{
-            allDay[0]=checked;
-            update.run();
-        });
-        settingsLabel(form, "Ort (optional)");
-        EditText place=new EditText(activity);
-        place.setSingleLine(true);
-        styleSettingsField(place);
-        form.addView(place);
-        gap(form, 14);
-        LinearLayout destination=row(activity);
-        View dot=new View(activity);
-        dot.setBackground(oval(CalendarModel.color(target.optString("color"), dark)));
-        destination.addView(dot, new LinearLayout.LayoutParams(dp(activity, 10), dp(activity, 10)));
-        TextView where=text(activity, "Wird in „"+target.optString("name", "Kalender")+"“ gespeichert", 13, MUTED);
-        LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(-2, -2);
-        wp.leftMargin=dp(activity, 10);
-        destination.addView(where, wp);
-        form.addView(destination);
-        update.run();
-        ScrollView scroll=new ScrollView(activity);
-        scroll.addView(form);
-        AlertDialog dialog=settingsDialog(activity).setTitle("Neuer Termin").setView(scroll)
-                .setPositiveButton("Anlegen", null).setNegativeButton("Abbrechen", null).create();
-        boolean[] saving={false};
-        host.form(dialog, ()->{
-            if (saving[0]) return;
-            JSONObject request;
-            try {
-                request=CalendarModel.createRequest(title.getText().toString(), date[0], last[0], allDay[0], from[0], to[0],
-                        place.getText().toString());
-            } catch (IllegalArgumentException invalid) {
-                Feedback.show(activity, invalid.getMessage());
-                return;
-            } catch (JSONException invalid) {
-                return;
+        new EventDialog(activity, ha, new EventDialog.Host() {
+            public boolean test() {
+                return host.test();
             }
-            if (host.test()) {
-                // Interaction test mode never writes to HA.
-                Feedback.show(activity, "Testmodus: Termin wurde nicht angelegt");
-                dialog.dismiss();
-                return;
+            public void form(AlertDialog dialog, Runnable save) {
+                host.form(dialog, save);
             }
-            saving[0]=true;
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-            ha.calendarCreate(request, (result, failure)->{
-                saving[0]=false;
-                if (!failure.isEmpty()) {
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
-                    Feedback.show(activity, "Termin konnte nicht angelegt werden");
-                    return;
-                }
-                dialog.dismiss();
-                Feedback.show(activity, "Termin angelegt");
-                selected=date[0];
-                month=YearMonth.from(date[0]);
+            public void created(LocalDate day) {
+                selected=day;
+                month=YearMonth.from(day);
                 if (root!=null&&root.isAttachedToWindow()) {
                     draw();
                     load(true);
                 }
-            });
-        });
+            }
+        }, target, selected, model==null?ZoneId.systemDefault():model.zone).show();
     }
 }

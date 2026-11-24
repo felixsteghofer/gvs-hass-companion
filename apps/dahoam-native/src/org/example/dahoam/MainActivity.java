@@ -1110,7 +1110,7 @@ public final class MainActivity extends SettingsScreens {
             }
 
             public void form(AlertDialog dialog, Runnable save) {
-                showForm(dialog, save, 560);
+                showForm(dialog, save, 940); // Two columns: details and time beside the month grid.
             }
         });
         calendarScreen.build(content);
