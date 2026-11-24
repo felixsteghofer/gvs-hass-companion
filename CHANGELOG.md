@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+## 0.1.58 — 2026-11-24
+
+_Panel app 0.1.58._
+
 - **Raffstores and shutters** (HA and KNX): the detail view shows a drawn window
   with the blind's position and slat angle; tap or drag it to set the position.
   Large Öffnen/Stopp/Schließen buttons, quick positions (Offen, 75/50/25 %, Zu)
