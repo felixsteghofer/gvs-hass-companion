@@ -90,27 +90,42 @@ try {
   await root.getByRole('button',{name:'Save card',exact:true}).click();
   await root.getByRole('status').filter({hasText:'Custom card saved.'}).waitFor();
   await root.getByText('Living lights updated',{exact:true}).waitFor();
-  // Calendars: several sources; only a calendar that accepts events can be the default.
-  const setCalendar=value=>root.locator('#calendar-form > ha-form').evaluate((e,value)=>e.dispatchEvent(new CustomEvent('value-changed',{
+  // Calendars have their own tab; add/edit opens a dialog, so nothing needs scrolling.
+  await root.getByRole('tab',{name:'Calendar'}).click();
+  await page.waitForURL(`**/dahoam/${session.entry_id}/calendar`);
+  await root.getByText('No calendars yet').waitFor();
+  const calendarDialog=root.locator('ha-dialog');
+  const setCalendar=value=>calendarDialog.locator('ha-form').evaluate((e,value)=>e.dispatchEvent(new CustomEvent('value-changed',{
     detail:{value:{...e.data,...value}},bubbles:true,composed:true})),value);
   await root.getByRole('button',{name:'Add calendar',exact:true}).click();
-  await root.locator('#calendar-form > ha-form').waitFor();
+  await calendarDialog.locator('ha-form').waitFor();
+  await page.screenshot({path:output+'/calendar-dialog.png'});
   await setCalendar({entity_id:'calendar.holidays',default:true});
-  await root.getByRole('button',{name:'Add',exact:true}).click();
-  await root.locator('#calendar-error').getByText('can’t take new events',{exact:false}).waitFor();
+  await calendarDialog.getByRole('button',{name:'Add',exact:true}).click();
+  await calendarDialog.getByText('can’t take new events',{exact:false}).waitFor();
   await setCalendar({default:false});
-  await root.getByRole('button',{name:'Add',exact:true}).click();
+  await calendarDialog.getByRole('button',{name:'Add',exact:true}).click();
   await root.getByRole('status').filter({hasText:'Calendar added.'}).waitFor();
+  await calendarDialog.waitFor({state:'detached'});
+  await root.locator('#calendar-default').getByText('None of these calendars accepts new events',{exact:false}).waitFor();
   await root.getByRole('button',{name:'Add calendar',exact:true}).click();
-  await root.locator('#calendar-form > ha-form').waitFor();
-  assert.equal(await root.locator('#calendar-form > ha-form').evaluate(e=>e.data.default),true);
+  await calendarDialog.locator('ha-form').waitFor();
+  assert.equal(await calendarDialog.locator('ha-form').evaluate(e=>e.data.default),true);
   await setCalendar({entity_id:'calendar.family',color:'rose'});
-  await root.getByRole('button',{name:'Add',exact:true}).click();
-  await root.getByText('Default · new events',{exact:true}).waitFor();
+  await calendarDialog.getByRole('button',{name:'Add',exact:true}).click();
+  await calendarDialog.waitFor({state:'detached'});
+  await root.getByText('Default for new events',{exact:true}).waitFor();
   await root.getByText('Holidays',{exact:true}).waitFor();
   await root.locator('#calendars').getByText('read-only',{exact:false}).waitFor();
-  await root.locator('#calendars').scrollIntoViewIfNeeded();
+  // The default picker offers only calendars that accept events and can clear the default.
+  const picker=root.locator('#default-select');
+  assert.deepEqual(await picker.evaluate(e=>e.options.map(o=>o.label)),['None · the panel only shows events','Family']);
   await page.screenshot({path:output+'/calendars-desktop.png'});
+  await picker.evaluate(e=>e.dispatchEvent(new CustomEvent('selected',{detail:{value:''},bubbles:true,composed:true})));
+  await root.getByRole('status').filter({hasText:'no longer creates events'}).waitFor();
+  assert.equal(await root.getByText('Default for new events',{exact:true}).count(),0);
+  await root.getByRole('tab',{name:'Show on panel'}).click();
+  await page.waitForURL(`**/dahoam/${session.entry_id}/display`);
   // Entity target edits use the same page and survive reloading.
   const target=root.locator('#targets > ha-selector');
   await root.evaluate(e=>{

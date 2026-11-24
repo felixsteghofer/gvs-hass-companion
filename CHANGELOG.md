@@ -7,6 +7,14 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- The panel's Kalender page has three views, switched at the top and remembered
+  on the panel: **Monat + Tag** (month overview beside the day's agenda),
+  **Monat** (full month with event titles in each day) and **Woche** (seven day
+  columns). Tapping a day in Monat or Woche opens it in Monat + Tag.
+- Calendars have their own **Calendar** tab on the HA panel page. Adding or
+  editing a calendar opens a dialog, and the default calendar for new events is
+  chosen from a list of calendars that accept events (or none).
+
 - Calendar page: the header shows the date under a weekday instead of repeating
   it, and the new-event dialog spaces its date and time buttons.
 

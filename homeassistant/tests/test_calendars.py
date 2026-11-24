@@ -237,3 +237,20 @@ async def test_create_command_writes_only_to_a_writable_default_as_the_panel_use
     hass.services.async_call.side_effect = RuntimeError("read only")
     await calendars.calendar_create.__wrapped__(hass, connection, dict(msg, id=4))
     assert connection.errors[-1][1] == "create_failed"
+
+
+@pytest.mark.asyncio
+async def test_default_picker_checks_write_support_and_can_clear():
+    hass = writable_hass({"calendar.family": 1, "calendar.holidays": 0})
+    calendars_ = [{"id": A, "type": "entity", "entity_id": "calendar.family", "name": "", "color": "cyan"},
+                  {"id": B, "type": "entity", "entity_id": "calendar.holidays", "name": "", "color": "amber"}]
+    panel = SimpleNamespace(entry=SimpleNamespace(entry_id="p", options={"calendars": calendars_}))
+    with patch.object(panel_page, "overview", AsyncMock(return_value={})):
+        with pytest.raises(PageError, match="can’t take new events"):
+            await panel_page.page_calendar_default.handler(hass, panel, {"calendar_id": B})
+        with pytest.raises(PageError, match="no longer exists"):
+            await panel_page.page_calendar_default.handler(hass, panel, {"calendar_id": "c" * 32})
+        await panel_page.page_calendar_default.handler(hass, panel, {"calendar_id": A})
+        assert panel.entry.options["default_calendar"] == A
+        await panel_page.page_calendar_default.handler(hass, panel, {"calendar_id": ""})
+        assert "default_calendar" not in panel.entry.options and panel.entry.options["calendars"] == calendars_

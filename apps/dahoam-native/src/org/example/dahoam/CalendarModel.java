@@ -126,6 +126,22 @@ final class CalendarModel {
         return month.atDay(1).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
     }
 
+    static LocalDate weekStart(LocalDate day) {
+        return day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+    }
+
+    static int weekNumber(LocalDate day) {
+        return day.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR);
+    }
+
+    /** "23.–29. November 2026", or "30. Nov. – 6. Dez. 2026" across months. */
+    static String weekLabel(LocalDate start) {
+        LocalDate end=start.plusDays(6);
+        if (start.getMonth()==end.getMonth()) return start.getDayOfMonth()+".–"+end.format(DateTimeFormatter.ofPattern("d. MMMM yyyy", DE));
+        String from=start.format(DateTimeFormatter.ofPattern(start.getYear()==end.getYear()?"d. MMM":"d. MMM yyyy", DE));
+        return from+" – "+end.format(DateTimeFormatter.ofPattern("d. MMM yyyy", DE));
+    }
+
     static String monthLabel(YearMonth month) {
         String name=month.getMonth().getDisplayName(TextStyle.FULL_STANDALONE, DE);
         return name.substring(0, 1).toUpperCase(DE)+name.substring(1)+" "+month.getYear();

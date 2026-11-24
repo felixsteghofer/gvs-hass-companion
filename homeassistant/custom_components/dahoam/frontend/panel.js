@@ -2,7 +2,7 @@ import {confirmAction, nativeCards} from "./ha-ui.js?v=0.1.54";
 /* GVS Hass Companion panel page: overview, setup checklist and settings for one panel (admin only).
  * Route: /dahoam/<entry_id>/<tab>. Existing editors (mappings, doorbell, installer) are embedded. */
 const VERSION = new URL(import.meta.url).searchParams.get("v") || "dev";
-const TABS = [["overview", "Overview"], ["display", "Show on panel"], ["knx", "KNX"], ["doorbell", "Doorbell"], ["maintenance", "Maintenance"]];
+const TABS = [["overview", "Overview"], ["display", "Show on panel"], ["calendar", "Calendar"], ["knx", "KNX"], ["doorbell", "Doorbell"], ["maintenance", "Maintenance"]];
 const EDITORS = {
   knx: ["mapping-workspace.js", "dahoam-mapping-workspace"],
   doorbell: ["bell-workspace.js", "dahoam-bell-workspace"],
@@ -127,7 +127,7 @@ class DahoamPanel extends HTMLElement {
     }
     const root = this.tabPanel(this.tab);
     const dirty = editor?.dirty
-      || this.tab === "display" && (this.draftTargets || this.editingCard || this.editingCalendar)
+      || this.tab === "display" && (this.draftTargets || this.editingCard)
       || this.tab === "maintenance" && this.accountDraft
       || this.tab === "knx" && (this.s7Draft || root.querySelector("#knxproj")?.files.length || root.querySelector("#knxpass")?.value);
     if (dirty && !await confirmAction(this, "Unsaved changes", "Discard unsaved changes on this tab?", "Discard")) {
@@ -136,7 +136,7 @@ class DahoamPanel extends HTMLElement {
     if (dirty) {
       editor?.discardDraft?.();
       if (this.tab === "display") {
-        this.draftTargets = null; this.editingCard = null; this.editingCalendar = null; this.targetError = "";
+        this.draftTargets = null; this.editingCard = null; this.targetError = "";
         root.innerHTML = ""; delete root.dataset.built;
       } else if (this.tab === "knx") {
         this.s7Draft = "";
@@ -194,7 +194,7 @@ class DahoamPanel extends HTMLElement {
     const conn = this.shadowRoot.querySelector("#conn");
     conn.textContent = s.connected ? "Connected" : `Offline · last seen ${ago(s.last_seen)}`;
     conn.className = "pill " + (s.connected ? "ok" : "warn");
-    ({overview: () => this.renderOverview(), display: () => this.renderDisplay(), knx: () => this.renderKnx(),
+    ({overview: () => this.renderOverview(), display: () => this.renderDisplay(), calendar: () => this.renderCalendarTab(), knx: () => this.renderKnx(),
       doorbell: () => this.renderEditorTab("doorbell"), maintenance: () => this.renderMaintenance()})[this.tab]();
     nativeCards(this.shadowRoot);
   }
@@ -236,8 +236,7 @@ class DahoamPanel extends HTMLElement {
       root.innerHTML = `
         <div class="card"><h2>Entities on the panel</h2><p class="muted">Choose what appears on this panel. Areas, floors, devices and labels also include future additions.</p>
           <div id="targets"></div><ha-alert id="target-error" alert-type="error" role="alert" hidden></ha-alert><div class="actions"><ha-button appearance="accent" id="save-targets" class="primary" disabled>Save</ha-button><ha-button appearance="plain" id="reset-targets" disabled>Discard</ha-button></div></div>
-        <div class="card"><div class="row"><h2>Custom cards</h2><ha-button appearance="plain" id="add-card">Add custom card</ha-button></div><div id="cards"></div><div id="card-editor"></div></div>
-        <div class="card"><div class="row"><h2>Calendar</h2><ha-button appearance="plain" id="add-calendar">Add calendar</ha-button></div><p class="muted">Calendars appear together on the panel’s Calendar page in the sidebar. Add Home Assistant calendars or ICS links; mark one Home Assistant calendar as the default to create events from the panel.</p><div id="calendars"></div><div id="calendar-editor"></div></div>`;
+        <div class="card"><div class="row"><h2>Custom cards</h2><ha-button appearance="plain" id="add-card">Add custom card</ha-button></div><div id="cards"></div><div id="card-editor"></div></div>`;
       root.querySelector("#save-targets").onclick = async () => {
         if (!this.draftTargets || this.savingTargets) return;
         const profile = this.profile, draft = this.draftTargets;
@@ -252,15 +251,10 @@ class DahoamPanel extends HTMLElement {
       };
       root.querySelector("#reset-targets").onclick = () => { this.draftTargets = null; this.targetError = ""; this.renderTargets(true); };
       root.querySelector("#add-card").onclick = () => this.editCard({name: "Room lighting", favorite: true, areas: [], exclude_entities: []}, "");
-      root.querySelector("#add-calendar").onclick = () => {
-        const used = new Set(this.state.calendars.map((c) => c.color));
-        this.editCalendar({type: "entity", default: !this.state.calendars.some((c) => c.default), color: Object.keys(CALENDAR_COLORS).find((c) => !used.has(c)) || "cyan"}, "");
-      };
     }
     this.renderTargets(false);
     root.querySelector("#cards").innerHTML = s.cards.length ? `<ul class="list">${s.cards.map((card) => `<li><div><strong>${esc(card.name)}</strong><small>${esc((card.areas || []).length)} room(s) · ${card.favorite ? "in Favorites" : "room only"}</small></div><div class="actions"><ha-button appearance="plain" data-edit="${esc(card.id)}">Edit</ha-button><ha-button appearance="plain" data-delete="${esc(card.id)}">Delete</ha-button></div></li>`).join("")}</ul>` : '<p class="muted">No custom cards yet.</p>';
     root.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => { const card = s.cards.find((x) => x.id === b.dataset.edit); this.editCard({...card, advanced: {relative_dimming: card.relative_dimming || {}}}, card.id); });
-    this.renderCalendars();
     root.querySelectorAll("[data-delete]").forEach((b) => b.onclick = async () => { const card = s.cards.find((x) => x.id === b.dataset.delete); if (await confirmAction(this, "Delete custom card", `Delete “${card.name}”? It disappears from the panel on its next sync; scenes and lights are not changed.`, "Delete")) this.call("dahoam/page/card_delete", {card_id: card.id, message: "Custom card deleted."}); });
   }
   async renderTargets(force) {
@@ -282,58 +276,107 @@ class DahoamPanel extends HTMLElement {
     });
     holder.append(selector);
   }
-  renderCalendars() {
-    const root = this.tabPanel("display"), list = this.state.calendars || [];
+  /** Calendar tab: sources shown on the panel and where the panel creates events. More options go in further cards. */
+  renderCalendarTab() {
+    const s = this.state, root = this.tabPanel("calendar"), list = s.calendars || [];
+    if (!root.dataset.built) {
+      root.dataset.built = "1";
+      root.innerHTML = `
+        <div class="card"><div class="row"><div><h2>Calendars on the panel</h2><p class="muted intro">Shown together on the panel’s <strong>Kalender</strong> page, each in its own colour. Up to 8 per panel.</p></div><ha-button appearance="accent" id="add-calendar">Add calendar</ha-button></div><div id="calendars"></div></div>
+        <div class="card"><h2>New events from the panel</h2><p class="muted">The panel’s <strong>Neuer Termin</strong> button adds events to this calendar. Only Home Assistant calendars that accept new events can be chosen; ICS links are read-only.</p><div id="calendar-default"></div></div>`;
+      root.querySelector("#add-calendar").onclick = () => {
+        const used = new Set(this.state.calendars.map((c) => c.color));
+        this.editCalendar({type: "entity", default: !this.state.calendars.some((c) => c.default),
+          color: Object.keys(CALENDAR_COLORS).find((c) => !used.has(c)) || "cyan"}, "");
+      };
+    }
     root.querySelector("#add-calendar").disabled = list.length >= 8;
-    root.querySelector("#calendars").innerHTML = list.length ? `<ul class="list">${list.map((c) => `<li><div class="calendar"><span class="swatch" style="background:${CALENDAR_COLORS[c.color]?.[1] || "#009fc7"}"></span><div><strong>${esc(c.label)}${c.default ? ` <span class="pill ${c.writable ? "ok" : "warn"}">${c.writable ? "Default · new events" : "Default · read-only now"}</span>` : ""}</strong><small>${esc(c.detail)}${c.writable ? "" : " · read-only"}</small></div></div><div class="actions"><ha-button appearance="plain" data-calendar-edit="${esc(c.id)}">Edit</ha-button><ha-button appearance="plain" data-calendar-delete="${esc(c.id)}">Remove</ha-button></div></li>`).join("")}</ul>`
-      : '<p class="muted">No calendars yet. The panel shows the Calendar entry once one is added.</p>';
-    root.querySelectorAll("[data-calendar-edit]").forEach((b) => b.onclick = () => {
-      const c = list.find((x) => x.id === b.dataset.calendarEdit);
-      this.editCalendar({type: c.type, entity_id: c.entity_id, name: c.name, color: c.color, ...(c.type === "entity" ? {default: c.default} : {})}, c.id);
-    });
-    root.querySelectorAll("[data-calendar-delete]").forEach((b) => b.onclick = async () => {
-      const c = list.find((x) => x.id === b.dataset.calendarDelete);
-      if (await confirmAction(this, "Remove calendar", `Remove “${c.label}” from this panel? The calendar itself is not changed.`, "Remove"))
-        this.call("dahoam/page/calendar_delete", {calendar_id: c.id, message: "Calendar removed."});
+    const holder = root.querySelector("#calendars"), view = JSON.stringify(list);
+    if (holder.dataset.view !== view) {
+      holder.dataset.view = view;
+      holder.innerHTML = list.length ? `<ul class="list">${list.map((c) => `<li><div class="calendar"><span class="swatch" style="background:${CALENDAR_COLORS[c.color]?.[1] || "#009fc7"}"></span><div><strong>${esc(c.label)}${c.default ? ` <span class="pill ${c.writable ? "ok" : "warn"}">${c.writable ? "Default for new events" : "Default · read-only now"}</span>` : ""}</strong><small>${esc(c.type === "ics" ? c.detail : (c.detail + (c.writable ? "" : " · read-only")))}</small></div></div><div class="actions"><ha-button appearance="plain" data-calendar-edit="${esc(c.id)}">Edit</ha-button><ha-button appearance="plain" data-calendar-delete="${esc(c.id)}">Remove</ha-button></div></li>`).join("")}</ul>`
+        : `<div class="empty"><ha-icon icon="mdi:calendar-blank-outline"></ha-icon><p><strong>No calendars yet</strong><br><span class="muted">Add a Home Assistant calendar or an ICS link. The panel shows its Kalender entry once a calendar is added.</span></p></div>`;
+      holder.querySelectorAll("[data-calendar-edit]").forEach((b) => b.onclick = () => {
+        const c = list.find((x) => x.id === b.dataset.calendarEdit);
+        this.editCalendar({type: c.type, entity_id: c.entity_id, name: c.name, color: c.color, ...(c.type === "entity" ? {default: c.default} : {})}, c.id);
+      });
+      holder.querySelectorAll("[data-calendar-delete]").forEach((b) => b.onclick = async () => {
+        const c = list.find((x) => x.id === b.dataset.calendarDelete);
+        if (await confirmAction(this, "Remove calendar", `Remove “${c.label}” from this panel? The calendar itself is not changed.`, "Remove"))
+          this.call("dahoam/page/calendar_delete", {calendar_id: c.id, message: "Calendar removed."});
+      });
+    }
+    this.renderCalendarDefault(root.querySelector("#calendar-default"), list);
+  }
+  renderCalendarDefault(box, list) {
+    const writable = list.filter((c) => c.writable), current = list.find((c) => c.default);
+    const options = [{value: "", label: "None · the panel only shows events"}, ...writable.map((c) => ({value: c.id, label: c.label}))];
+    const view = JSON.stringify([options, current?.id || "", current?.writable, list.length, !!this.savingDefault]);
+    if (box.dataset.view === view) return;
+    box.dataset.view = view;
+    if (!writable.length) {
+      box.innerHTML = `<p class="${list.length ? "warn" : "muted"}">${list.length ? "None of these calendars accepts new events. Add one that does (for example a Local Calendar or Google Calendar) to create events from the panel." : "Add a calendar first."}</p>`;
+      return;
+    }
+    box.innerHTML = `<ha-select id="default-select" label="Default calendar"></ha-select>${current && !current.writable ? '<p class="warn">The current default no longer accepts new events.</p>' : ""}`;
+    const select = box.querySelector("#default-select");
+    select.options = options; select.value = current?.writable ? current.id : ""; select.disabled = !!this.savingDefault;
+    select.addEventListener("selected", async (event) => {
+      const value = event.detail.value;
+      if (value === (current?.id || "") || this.savingDefault) return;
+      this.savingDefault = true; select.disabled = true;
+      await this.call("dahoam/page/calendar_default", {calendar_id: value, message: value ? "Default calendar saved." : "The panel no longer creates events."});
+      this.savingDefault = false; delete box.dataset.view; this.render();
     });
   }
+  /** Add/edit in a dialog, so the form opens where the user is and needs no scrolling. */
   async editCalendar(value, id) {
-    const holder = this.tabPanel("display").querySelector("#calendar-editor");
-    if (!(await loadForms())) { holder.innerHTML = '<p class="error">The calendar editor could not be loaded. Reload the page and try again.</p>'; return; }
-    this.editingCalendar = {data: value, id};
-    holder.innerHTML = `<div class="editor"><h3>${id ? "Edit calendar" : "Add calendar"}</h3><div id="calendar-form"></div><ha-alert id="calendar-error" alert-type="error" role="alert" hidden></ha-alert><div class="actions"><ha-button appearance="accent" id="save-calendar" class="primary">${id ? "Save" : "Add"}</ha-button><ha-button appearance="plain" id="cancel-calendar">Cancel</ha-button></div></div>`;
+    if (!(await loadForms())) { this.error = "The calendar editor could not be loaded. Reload the page and try again."; this.render(); return; }
+    const dialog = document.createElement("ha-dialog");
+    dialog.headerTitle = id ? "Edit calendar" : "Add calendar";
+    dialog.width = "medium";
+    let data = value, saving = false;
     const form = document.createElement("ha-form");
     form.hass = this._hass; form.schema = calendarSchema(value.type, !!id); form.data = value;
     form.computeLabel = (field) => CALENDAR_LABELS[field.name] || field.name;
     form.computeHelper = (field) => ({
       url: id ? "Leave empty to keep the saved link. Saved links are never shown again." : "The calendar’s ICS (iCal) address, e.g. Google’s “Secret address in iCal format”. webcal:// links work too.",
-      name: value.type === "ics" ? "" : "Optional. Defaults to the calendar’s name in Home Assistant.",
-      default: "Events created on the panel go here. Checked on save: the calendar must support adding events (e.g. Local Calendar, Google Calendar).",
+      name: data.type === "ics" ? "" : "Optional. Defaults to the calendar’s name in Home Assistant.",
+      default: "Events created on the panel go here. Checked on save: the calendar must accept new events.",
     })[field.name] || "";
     form.addEventListener("value-changed", (event) => {
-      const next = event.detail.value;
-      if (next.type !== this.editingCalendar.data.type) {
-        form.schema = calendarSchema(next.type, !!id && next.type === value.type);
+      const next = {...event.detail.value};
+      if (next.type !== data.type) {
         if (next.type === "ics") delete next.default;
+        form.schema = calendarSchema(next.type, !!id && next.type === value.type);
       }
-      this.editingCalendar.data = next; form.data = next;
+      data = next; form.data = next;
     });
-    holder.querySelector("#calendar-form").append(form);
-    const error = holder.querySelector("#calendar-error");
-    holder.querySelector("#cancel-calendar").onclick = () => { this.editingCalendar = null; holder.innerHTML = ""; };
-    holder.querySelector("#save-calendar").onclick = async () => {
-      if (this.savingCalendar) return;
-      const {data, id: calendarId} = this.editingCalendar;
-      const save = holder.querySelector("#save-calendar"), cancel = holder.querySelector("#cancel-calendar");
-      this.savingCalendar = save.disabled = cancel.disabled = true; error.hidden = true;
+    const error = document.createElement("ha-alert");
+    error.alertType = "error"; error.hidden = true;
+    const footer = document.createElement("div");
+    footer.slot = "footer";
+    footer.style.cssText = "display:flex;justify-content:flex-end;gap:8px;padding:16px 24px";
+    const cancel = document.createElement("ha-button"), save = document.createElement("ha-button");
+    cancel.appearance = "plain"; cancel.textContent = "Cancel";
+    save.appearance = "accent"; save.textContent = id ? "Save" : "Add";
+    cancel.onclick = () => { if (!saving) dialog.open = false; };
+    save.onclick = async () => {
+      if (saving) return;
+      saving = save.disabled = cancel.disabled = true; error.hidden = true;
       if (data.type === "ics") save.textContent = "Checking link…";
-      const saved = await this.call("dahoam/page/calendar", {calendar: data, calendar_id: calendarId,
-        message: calendarId ? "Calendar saved. The panel receives it on its next sync." : "Calendar added. The panel shows it on its next sync.",
+      const saved = await this.call("dahoam/page/calendar", {calendar: data, calendar_id: id,
+        message: id ? "Calendar saved. The panel receives it on its next sync." : "Calendar added. The panel shows it on its next sync.",
         onError: (detail) => { error.textContent = detail; error.hidden = false; }});
-      this.savingCalendar = save.disabled = cancel.disabled = false; save.textContent = calendarId ? "Save" : "Add";
-      if (saved) { this.editingCalendar = null; holder.innerHTML = ""; }
+      saving = save.disabled = cancel.disabled = false; save.textContent = id ? "Save" : "Add";
+      if (saved) dialog.open = false;
     };
-    holder.scrollIntoView({block: "nearest"});
+    footer.append(cancel, save);
+    dialog.append(form, error, footer);
+    dialog.addEventListener("closed", () => { dialog.remove(); this.editingCalendar = null; }, {once: true});
+    this.editingCalendar = dialog;
+    this.shadowRoot.append(dialog);
+    dialog.open = true;
   }
   async editCard(card, id) {
     const holder = this.tabPanel("display").querySelector("#card-editor");
@@ -527,6 +570,8 @@ class DahoamPanel extends HTMLElement {
       .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
       ul.list{list-style:none;padding:0;margin:0}ul.list li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--divider-color,#eee)}ul.list li .actions{margin:0}ul.list small{display:block;color:var(--secondary-text-color)}
       .calendar{display:flex;align-items:center;gap:12px;min-width:0}.swatch{width:14px;height:14px;border-radius:50%;flex-shrink:0}.calendar .pill{margin-left:6px;font-weight:400;padding:1px 8px;font-size:11px;vertical-align:1px}.calendar small{margin-top:3px}
+      .intro{margin:4px 0 12px}.empty{display:flex;gap:16px;align-items:center;padding:16px;border:1px dashed var(--divider-color,#ddd);border-radius:12px;margin-top:12px}.empty ha-icon{color:var(--secondary-text-color);--mdc-icon-size:36px}.empty p{margin:0}
+      #calendar-default ha-select{max-width:420px}
       .editor{border-top:1px solid var(--divider-color,#eee);margin-top:12px;padding-top:12px}
       label{display:block;margin:10px 0 4px}select{display:block;box-sizing:border-box;width:100%;margin-top:4px;padding:10px;font:inherit;color:inherit;background:var(--card-background-color,#fff);border:1px solid var(--divider-color,#ddd);border-radius:8px}
       details summary{cursor:pointer;color:var(--accent);margin:8px 0}

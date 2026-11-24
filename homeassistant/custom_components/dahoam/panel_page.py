@@ -108,7 +108,7 @@ def checklist(state):
                     else "Choose when the doorbell rings and its sound.")},
         {"id": "cards", "title": "Add custom cards", "tab": "display", "optional": True, "done": cards > 0,
          "detail": f"{cards} custom card{'s' if cards != 1 else ''}." if cards else "Optional: room lighting cards."},
-        {"id": "calendar", "title": "Add calendars", "tab": "display", "optional": True, "done": bool(state.get("calendars")),
+        {"id": "calendar", "title": "Add calendars", "tab": "calendar", "optional": True, "done": bool(state.get("calendars")),
          "detail": (f"{len(state['calendars'])} calendar{'s' if len(state['calendars']) != 1 else ''} on the panel’s Calendar page."
                     if state.get("calendars") else "Optional: Home Assistant calendars or ICS links.")},
     ]
@@ -303,6 +303,25 @@ async def page_calendar_delete(hass, panel, msg):
     return await overview(hass, panel)
 
 
+@command({vol.Required("type"): "dahoam/page/calendar_default", vol.Required("profile_id"): str,
+          vol.Required("calendar_id"): str})
+async def page_calendar_default(hass, panel, msg):
+    """Choose where the panel creates events; empty clears it. Write support is checked now."""
+    options = dict(panel.entry.options)
+    if msg["calendar_id"]:
+        source = next((c for c in entry_calendars(panel.entry) if c["id"] == msg["calendar_id"]), None)
+        if source is None:
+            raise PageError("This calendar no longer exists. Reload the page.")
+        if not writable(hass, source):
+            raise PageError("This calendar can’t take new events. Choose a Home Assistant calendar that supports "
+                            "creating events (for example a Local Calendar or Google Calendar) as the default.")
+        options["default_calendar"] = source["id"]
+    else:
+        options.pop("default_calendar", None)
+    write(hass, panel, options)
+    return await overview(hass, panel)
+
+
 @command({vol.Required("type"): "dahoam/page/project", vol.Required("profile_id"): str, vol.Required("file_id"): str,
           vol.Optional("password", default=""): str})
 async def page_project(hass, panel, msg):
@@ -378,6 +397,6 @@ async def async_register_page(hass):
     await panel_custom.async_register_panel(hass, frontend_url_path=URL_PATH, webcomponent_name="dahoam-panel",
                                             module_url=f"/dahoam/panel.js?v={VERSION}", require_admin=True,
                                             config={"version": VERSION})
-    for handler in (page_list, page_get, page_targets, page_card, page_card_delete, page_calendar, page_calendar_delete,
+    for handler in (page_list, page_get, page_targets, page_card, page_card_delete, page_calendar, page_calendar_delete, page_calendar_default,
                     page_project, page_s7, page_account, page_inventory_approve):
         websocket_api.async_register_command(hass, handler)

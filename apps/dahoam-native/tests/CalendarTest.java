@@ -38,6 +38,12 @@ final class CalendarTest {
         ModelTest.check(CalendarModel.gridStart(YearMonth.of(2026, 11)).equals(LocalDate.of(2026, 10, 26))
                 &&CalendarModel.gridStart(YearMonth.of(2027, 2)).equals(LocalDate.of(2027, 2, 1)), "Grid starts on Monday");
         ModelTest.check(CalendarModel.monthLabel(YearMonth.of(2026, 3)).equals("März 2026"), "German month label");
+        ModelTest.check(CalendarModel.weekStart(day).equals(LocalDate.of(2026, 11, 23))&&CalendarModel.weekStart(LocalDate.of(2026, 11, 29))
+                .equals(LocalDate.of(2026, 11, 23))&&CalendarModel.weekNumber(LocalDate.of(2026, 11, 23))==48, "ISO week");
+        ModelTest.check(CalendarModel.weekLabel(LocalDate.of(2026, 11, 23)).equals("23.–29. November 2026"), "Week label");
+        ModelTest.check(CalendarModel.weekLabel(LocalDate.of(2026, 11, 30)).startsWith("30. Nov")&&CalendarModel.weekLabel(LocalDate.of(2026, 11, 30))
+                .endsWith("6. Dez. 2026")&&CalendarModel.weekLabel(LocalDate.of(2026, 12, 28)).contains("2026 – ")
+                &&CalendarModel.weekLabel(LocalDate.of(2026, 12, 28)).endsWith("2027"), "Week label across months and years");
         ModelTest.check(CalendarModel.dayLabel(day, day).equals("Heute")&&CalendarModel.dayLabel(day.plusDays(1), day).equals("Morgen"), "Relative day labels");
         ModelTest.check(CalendarModel.color("rose", false)!=CalendarModel.color("rose", true)&&CalendarModel.color("x", false)==CalendarModel.color("cyan", false), "Colours");
 
