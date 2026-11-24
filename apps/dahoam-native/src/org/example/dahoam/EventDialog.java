@@ -29,8 +29,9 @@ final class EventDialog {
     private final EventDraft draft;
     private final LocalDate today;
     private YearMonth month;
-    private LinearLayout grid, timeSection, segments, durations;
-    private TextView monthTitle, startTime, durationValue, summary;
+    private LinearLayout grid, timeSection, rangeSection, segments, durations;
+    private TextView fromDay, toDay;
+    private TextView monthTitle, startTime, durationValue, summary, hint;
 
     EventDialog(Activity activity, Ha ha, Host host, JSONObject target, LocalDate day, ZoneId zone) {
         this.activity=activity;
@@ -62,9 +63,15 @@ final class EventDialog {
         gap(left, 16);
         segments=row(activity);
         left.addView(segments, new LinearLayout.LayoutParams(-1, -2));
+        // Both sections share one slot, so switching keeps the dialog's size and position.
+        FrameLayout slot=new FrameLayout(activity);
+        left.addView(slot, new LinearLayout.LayoutParams(-1, -2));
         timeSection=column(activity);
-        left.addView(timeSection);
+        slot.addView(timeSection, new FrameLayout.LayoutParams(-1, -2));
         timeControls(timeSection);
+        rangeSection=column(activity);
+        slot.addView(rangeSection, new FrameLayout.LayoutParams(-1, -2));
+        rangeControls(rangeSection);
 
         monthHeader(right);
         grid=column(activity);
@@ -73,6 +80,8 @@ final class EventDialog {
         summary=text(activity, "", 15, TEXT);
         summary.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         right.addView(summary);
+        hint=text(activity, "Für mehrere Tage den letzten Tag antippen", 13, MUTED);
+        right.addView(hint);
         gap(right, 6);
         LinearLayout destination=row(activity);
         View dot=new View(activity);
@@ -153,6 +162,26 @@ final class EventDialog {
         custom.addView(durationValue, new LinearLayout.LayoutParams(0, -2, 1));
         custom.addView(stepper("+", "Länger", ()->draft.shiftDuration(EventDraft.STEP)));
         section.addView(custom);
+    }
+
+    private void rangeControls(LinearLayout section) {
+        settingsLabel(section, "Zeitraum");
+        fromDay=dayField("Von", false);
+        section.addView(fromDay);
+        gap(section, 8);
+        toDay=dayField("Bis", true);
+        section.addView(toDay);
+    }
+
+    /** Von/Bis field; the highlighted one is set by the next tap in the grid. */
+    private TextView dayField(String label, boolean end) {
+        TextView field=button(activity, label, ()->{
+            draft.editingEnd=end;
+            refresh();
+        });
+        field.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+        field.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(activity, 56)));
+        return field;
     }
 
     /** Large square −/+ button; holding it keeps stepping. */
@@ -262,7 +291,10 @@ final class EventDialog {
         segments.setBackground(outline(PANEL, dp(activity, 14)));
         segments.addView(segment("Mit Uhrzeit", !draft.allDay, ()->setAllDay(false)), new LinearLayout.LayoutParams(0, dp(activity, 46), 1));
         segments.addView(segment("Ganztägig", draft.allDay, ()->setAllDay(true)), new LinearLayout.LayoutParams(0, dp(activity, 46), 1));
-        timeSection.setVisibility(draft.allDay?View.GONE:View.VISIBLE);
+        timeSection.setVisibility(draft.allDay?View.INVISIBLE:View.VISIBLE);
+        rangeSection.setVisibility(draft.allDay?View.VISIBLE:View.INVISIBLE);
+        styleDayField(fromDay, "Von", draft.start, !draft.editingEnd);
+        styleDayField(toDay, "Bis", draft.end, draft.editingEnd);
         startTime.setText(CalendarModel.clock(draft.from));
         durationValue.setText("bis "+CalendarModel.clock(draft.to())+(draft.overnight()?" (+1 Tag)":"")+" · "+EventDraft.durationLabel(draft.minutes));
         durations.removeAllViews();
@@ -273,7 +305,21 @@ final class EventDialog {
             });
             durations.addView(c);
         }
-        summary.setText(draft.summary()+(draft.allDay&&draft.days()==1?"\nFür mehrere Tage den letzten Tag antippen":""));
+        summary.setText(draft.summary());
+        hint.setText(draft.editingEnd?"Letzten Tag im Kalender antippen":"Ersten Tag im Kalender antippen");
+        hint.setVisibility(draft.allDay?View.VISIBLE:View.INVISIBLE);
+    }
+
+    private void styleDayField(TextView field, String label, LocalDate day, boolean active) {
+        field.setText(label+"   "+CalendarModel.shortDate(day));
+        field.setTextColor(active?CYAN:TEXT);
+        field.setTypeface(Typeface.create(active?"sans-serif-medium":"sans-serif", Typeface.NORMAL));
+        GradientDrawable box=new GradientDrawable();
+        box.setColor(active?NAV:PANEL);
+        box.setCornerRadius(dp(activity, 12));
+        box.setStroke(dp(activity, active?2:1), active?CYAN:LINE);
+        field.setBackground(box);
+        field.setContentDescription(label+" "+CalendarModel.dateLabel(day)+(active?", wird als Nächstes gewählt":""));
     }
 
     private void setAllDay(boolean value) {

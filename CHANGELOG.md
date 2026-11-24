@@ -9,10 +9,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 - **Neuer Termin** on the panel picks date and time inside the dialog instead of
   opening Android's date and time pickers: a month grid with Heute, Morgen and
-  Übermorgen shortcuts (all-day events: tap the last day to select several
-  days), a start time with large −/+ buttons (hold to repeat, 15-minute steps)
-  and duration chips. The end follows the start, and a summary line shows the
-  result.
+  Übermorgen shortcuts, a start time with large −/+ buttons (hold to repeat,
+  15-minute steps) and duration chips. The end follows the start, and a summary line shows the
+  result. All-day events use **Von** and **Bis** fields: tap the first day,
+  then the last day. The dialog keeps its size when switching modes.
 
 ## 0.1.57 — 2026-11-24
 

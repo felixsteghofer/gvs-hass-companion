@@ -41,6 +41,7 @@ final class CalendarTest {
         ModelTest.check(CalendarModel.weekStart(day).equals(LocalDate.of(2026, 11, 23))&&CalendarModel.weekStart(LocalDate.of(2026, 11, 29))
                 .equals(LocalDate.of(2026, 11, 23))&&CalendarModel.weekNumber(LocalDate.of(2026, 11, 23))==48, "ISO week");
         ModelTest.check(CalendarModel.weekLabel(LocalDate.of(2026, 11, 23)).equals("23.–29. November 2026"), "Week label");
+        ModelTest.check(CalendarModel.rangeLabel(LocalDate.of(2026, 11, 26), LocalDate.of(2026, 11, 28)).equals("26.–28. November 2026"), "Range label");
         ModelTest.check(CalendarModel.weekLabel(LocalDate.of(2026, 11, 30)).startsWith("30. Nov")&&CalendarModel.weekLabel(LocalDate.of(2026, 11, 30))
                 .endsWith("6. Dez. 2026")&&CalendarModel.weekLabel(LocalDate.of(2026, 12, 28)).contains("2026 – ")
                 &&CalendarModel.weekLabel(LocalDate.of(2026, 12, 28)).endsWith("2027"), "Week label across months and years");

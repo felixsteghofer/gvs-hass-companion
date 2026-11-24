@@ -6,8 +6,8 @@ import java.time.temporal.ChronoUnit;
 
 /**
  * New-event form state for the panel's inline picker. Times move in 15-minute steps and keep
- * the duration when the start moves, like other calendar apps. All-day events select a range
- * in the month grid: the first tap sets the day, a later tap sets the last day.
+ * the duration when the start moves, like other calendar apps. All-day events have explicit
+ * Von/Bis fields: a grid tap sets the active one, and setting Von moves on to Bis.
  */
 final class EventDraft {
     static final int STEP=15, MIN_MINUTES=15, MAX_MINUTES=12*60;
@@ -17,7 +17,8 @@ final class EventDraft {
     LocalTime from;
     int minutes=60;
     boolean allDay;
-    private boolean rangeOpen;
+    /** All-day only: the next grid tap sets the last day instead of the first. */
+    boolean editingEnd;
 
     /** Selected day; on today the next full hour (latest 23:00), otherwise 09:00. */
     static EventDraft initial(LocalDate day, LocalDateTime now) {
@@ -36,9 +37,10 @@ final class EventDraft {
         return from.plusMinutes(minutes);
     }
 
-    /** True when the end time falls on the next day (e.g. 22:00–01:00). */
+    /** True when the end time falls on the next day (e.g. 22:00–01:00); an end at 00:00 closes the day. */
     boolean overnight() {
-        return !to().isAfter(from);
+        LocalTime end=to();
+        return !end.isAfter(from)&&!end.equals(LocalTime.MIDNIGHT);
     }
 
     int days() {
@@ -47,19 +49,26 @@ final class EventDraft {
 
     void allDay(boolean value) {
         allDay=value;
+        editingEnd=false;
         if (!value) end=start;
-        rangeOpen=value;
     }
 
-    /** Grid tap. Timed: that day. All-day: a later tap after choosing a day sets the last day. */
+    /** Grid tap. Timed: that day. All-day: sets Von (then moves on to Bis) or Bis. */
     void pick(LocalDate day) {
-        if (allDay&&rangeOpen&&day.isAfter(start)&&ChronoUnit.DAYS.between(start, day)<=366) {
-            end=day;
-            rangeOpen=false;
+        if (!allDay) {
+            start=end=day;
             return;
         }
-        start=end=day;
-        rangeOpen=allDay;
+        if (editingEnd&&!day.isBefore(start)&&ChronoUnit.DAYS.between(start, day)<=366) {
+            end=day;
+            editingEnd=false;
+            return;
+        }
+        // A day before Von while choosing Bis starts the range there instead.
+        long span=ChronoUnit.DAYS.between(start, end);
+        start=day;
+        end=editingEnd||span<0||span>366?day:day.plusDays(span);
+        editingEnd=true;
     }
 
     boolean inRange(LocalDate day) {
@@ -92,7 +101,7 @@ final class EventDraft {
     String summary() {
         if (allDay) {
             return days()==1?CalendarModel.shortDate(start)+" · ganztägig"
-                    :CalendarModel.shortDate(start)+" – "+CalendarModel.shortDate(end)+" · "+days()+" Tage";
+                    :CalendarModel.rangeLabel(start, end)+" · "+days()+" Tage";
         }
         return CalendarModel.shortDate(start)+" · "+CalendarModel.clock(from)+"–"+CalendarModel.clock(to())+(overnight()?" (+1 Tag)":"");
     }
