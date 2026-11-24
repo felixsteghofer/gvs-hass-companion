@@ -8,6 +8,7 @@ import android.text.InputType;
 import android.text.TextUtils;
 import android.view.*;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.*;
 import org.json.*;
 import java.util.*;
@@ -243,6 +244,8 @@ final class ShoppingScreen {
             Feedback.show(activity, "Bitte einen Eintrag eingeben");
             return;
         }
+        // Close the keyboard before the HA round trip. Done is consumed here, so Android won't close it itself.
+        closeKeyboard();
         if (suppressed()) return;
         adding=true;
         addButton.setEnabled(false);
@@ -276,6 +279,11 @@ final class ShoppingScreen {
             else accept(result);
             if (list.isAttachedToWindow()) draw();
         });
+    }
+
+    private void closeKeyboard() {
+        InputMethodManager keyboard=(InputMethodManager) activity.getSystemService(Activity.INPUT_METHOD_SERVICE);
+        if (keyboard!=null) keyboard.hideSoftInputFromWindow(input.getWindowToken(), 0);
     }
 
     /** Write results carry the updated list; the watch push follows with the same content. */
