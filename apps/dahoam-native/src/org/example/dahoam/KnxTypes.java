@@ -147,6 +147,13 @@ final class KnxTypes {
         return out;
     }
 
+    /** Track title, or null for technical source codes such as Sonos "ZPSTR_CONNECT". */
+    static String mediaTitle(String raw) {
+        if (raw==null) return null;
+        String t=raw.trim();
+        return t.isEmpty()||t.matches("[A-Z0-9]+(_[A-Z0-9]+)+")?null:t;
+    }
+
     static String mode(String value) {
         return "0".equals(value)?"Titel wiederholen":"1".equals(value)?"Der Reihe nach":"2".equals(value)?"Zufällig":null;
     }

@@ -7,6 +7,16 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- **Lights** (HA and KNX): a large **Aus | Ein** switch that also works when the
+  state is unknown, and brightness presets (10–100 %). KNX colour temperature
+  uses the warm-to-cool gradient in Kelvin, like HA lights.
+- **Scenes**: one large "Szene ausführen" button instead of a small button
+  under a meaningless status line.
+- **KNX media** (e.g. Sonos via the module): now playing, a large
+  back/play-pause/next row, volume −/mute/+ with the slider, and playback and
+  playlist choices. Technical source codes such as "ZPSTR_CONNECT" are not shown
+  as titles.
+
 ## 0.1.58 — 2026-11-24
 
 _Panel app 0.1.58._

@@ -488,8 +488,8 @@ abstract class DeviceCardScreens extends HomeScreens {
                 :(card.optString("attribute").isEmpty()?StateLabels.display(String.valueOf(value)):String.valueOf(value));
         if (!a.optString("unit_of_measurement").isEmpty()) label+=" "+a.optString("unit_of_measurement");
         if (!card.optString("attribute").isEmpty()||domain.equals("climate")&&state==null
-                ||!Arrays.asList("sensor", "binary_sensor", "climate", "cover")
-                .contains(domain)||domain.equals("cover")&&!page.equals("detail")) c.addView(text(this, label, 22, ha.ready?TEXT:MUTED));
+                ||!Arrays.asList("sensor", "binary_sensor", "climate", "cover", "light", "scene", "button", "input_button")
+                .contains(domain)||!control&&Arrays.asList("light", "scene").contains(domain)) c.addView(text(this, label, 22, ha.ready?TEXT:MUTED));
         if (ha.busy(entity)) {
             gap(c, 8);
             c.addView(text(this, "Warte auf gemeldeten Status …", 12, CYAN));
@@ -805,8 +805,13 @@ abstract class DeviceCardScreens extends HomeScreens {
             case "button":
             case "input_button":
                 String service=domain.equals("scene")?"turn_on":"press";
-                if (haCan(entity, service, new JSONObject())) actions.addView(button(this,
-                        "Ausführen", ()->activateHaAction(entity, service)));
+                if (haCan(entity, service, new JSONObject())) {
+                    TextView run=primary(this, "▶  "+(domain.equals("scene")?"Szene ausführen":"Ausführen"), ()->activateHaAction(entity, service));
+                    run.setMinHeight(dp(this, 72));
+                    run.setEnabled(!ha.busy(entity));
+                    run.setAlpha(run.isEnabled()?1:.5f);
+                    c.addView(run, new LinearLayout.LayoutParams(-1, -2));
+                }
                 break;
         }
         if (actions.getChildCount()>3) {
@@ -885,17 +890,16 @@ abstract class DeviceCardScreens extends HomeScreens {
 
     private void lightControls(LinearLayout c, String entity, JSONObject state) {
         JSONObject a=HaCommands.attrs(state);
-        boolean on=state.optString("state").equals("on");
-        String service=on?"turn_off":"turn_on";
-        TextView power=button(this, (on?"Ausschalten":"Einschalten"), ()->haSend(entity, service, new JSONObject()));
-        power.setTextColor(on?AMBER:TEXT);
-        power.setContentDescription(on?"Licht ausschalten":"Licht einschalten");
-        power.setEnabled(haCan(entity, service, new JSONObject())&&!ha.busy(entity));
-        power.setAlpha(power.isEnabled()?1:.4f);
-        power.setMinHeight(dp(this, 60));
-        c.addView(power, new LinearLayout.LayoutParams(-1, -2));
-        if (HaCommands.dimmable(a)) lightStrip(c, entity, "brightness_pct", state.optString("state")
-                .equals("off")?0:a.optDouble("brightness", Double.NaN)*100/255, 0, 100, false);
+        String raw=state.optString("state");
+        Boolean on=raw.equals("on")?Boolean.TRUE:raw.equals("off")?Boolean.FALSE:null;
+        c.addView(LightPanel.power(this, on, haCan(entity, "turn_on", new JSONObject())&&!ha.busy(entity),
+                ()->haSend(entity, "turn_on", new JSONObject()), ()->haSend(entity, "turn_off", new JSONObject())));
+        if (HaCommands.dimmable(a)) {
+            double brightness=raw.equals("off")?0:a.optDouble("brightness", Double.NaN)*100/255;
+            lightStrip(c, entity, "brightness_pct", brightness, 0, 100, false);
+            c.addView(LightPanel.presets(this, brightness, haCan(entity, "turn_on", data("brightness_pct", 50))&&!ha.busy(entity),
+                    p->haSend(entity, "turn_on", data("brightness_pct", p))));
+        }
         if (HaCommands.has(a, "supported_color_modes", "color_temp")) lightStrip(c, entity, "color_temp_kelvin",
                 a.optDouble("color_temp_kelvin", Double.NaN), a.optDouble("min_color_temp_kelvin", 2000),
                 a.optDouble("max_color_temp_kelvin", 6500), true);

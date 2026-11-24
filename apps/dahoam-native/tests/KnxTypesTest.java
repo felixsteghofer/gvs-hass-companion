@@ -22,6 +22,9 @@ public final class KnxTypesTest {
     }
 
     static void run() throws Exception {
+        ModelTest.check(KnxTypes.mediaTitle("ZPSTR_CONNECT")==null&&KnxTypes.mediaTitle("  ")==null&&KnxTypes.mediaTitle(null)==null
+                &&KnxTypes.mediaTitle("Bohemian Rhapsody").equals("Bohemian Rhapsody")&&KnxTypes.mediaTitle("ABBA").equals("ABBA"),
+                "Technical media titles are hidden");
         Map<String, String> raw=new HashMap<>();
         raw.put("a01", encoded("25"));
         raw.put("a02", encoded("230"));

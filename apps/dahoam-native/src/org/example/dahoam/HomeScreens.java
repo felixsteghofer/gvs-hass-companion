@@ -694,7 +694,7 @@ abstract class HomeScreens extends DashboardState {
         String category=Capabilities.category(fun);
         int tint=category.equals("Licht")?AMBER:category.equals("Raumklima")?GREEN:BLUE;
         View icon=Icons.view(this,
-                category.equals("Licht")?"lamp":category.equals("Beschattung")?"blinds":category.equals("Raumklima")?"climate":category.equals("Szenen")?"scene":"sensor",
+                category.equals("Licht")?"lamp":category.equals("Beschattung")?"blinds":category.equals("Raumklima")?"climate":category.equals("Szenen")?"scene":KnxTypes.music(fun)?"music":KnxTypes.category(fun).equals("Energie")?"energy":"sensor",
                 tint, 42, true);
         LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(this, 50), dp(this, 50));
         ip.rightMargin=dp(this, 12);
@@ -713,17 +713,14 @@ abstract class HomeScreens extends DashboardState {
         }
         if (KnxTypes.supported(fun)) state=knx.live()?KnxTypes.category(fun):"Offline · Status unbekannt";
         // Covers show their state in the panel below; a second line would repeat it.
-        if (!Capabilities.cover(fun)||!knx.live()) c.addView(text(this, state, 14, "1".equals(power)?CYAN:MUTED));
+        // Covers, lights and scenes show their state in their own controls; a status line would repeat it.
+        if (!knx.live()||!(Capabilities.cover(fun)||Capabilities.light(fun)||fun.equals("44")||KnxTypes.music(fun)))
+            c.addView(text(this, state, 14, "1".equals(power)?CYAN:MUTED));
         gap(c, 8);
         if (Capabilities.light(fun)) {
-            boolean on="1".equals(power);
-            TextView toggle=action(on?"Ausschalten":"Einschalten", id, "c01", on?"0":"1");
-            toggle.setContentDescription(on?"Licht ausschalten":"Licht einschalten");
-            toggle.setTextColor(on?AMBER:TEXT);
-            toggle.setEnabled(toggle.isEnabled()&&("0".equals(power)||on));
-            toggle.setAlpha(toggle.isEnabled()?1:.35f);
-            toggle.setMinHeight(dp(this, 60));
-            c.addView(toggle, new LinearLayout.LayoutParams(-1, -2));
+            Boolean on="1".equals(power)?Boolean.TRUE:"0".equals(power)?Boolean.FALSE:null;
+            gap(c, 4);
+            c.addView(LightPanel.power(this, on, knx.live()&&!knx.busy(id), ()->knx.command(id, "c01", "1"), ()->knx.command(id, "c01", "0")));
         } else if (Capabilities.cover(fun)) {
             gap(c, 8);
             c.addView(knxCoverPanel(id, fun));
@@ -741,12 +738,20 @@ abstract class HomeScreens extends DashboardState {
             }
             c.addView(dim);
         }
-        if (Capabilities.brightness(fun)) slider(c, id, "Helligkeit", "c03", "a02", 1);
+        if (Capabilities.brightness(fun)) {
+            slider(c, id, "Helligkeit", "c03", "a02", 1);
+            c.addView(LightPanel.presets(this, knxPercent(id, "c03", "a02"), knx.live()&&!knx.busy(id), p->knxPercentCommand(id, "c03", p)));
+        }
         if (fun.equals("9")) slider(c, id, "Farbtemperatur", "c04", "a04", Math.max(1, Capabilities.number(meta, "ocfg", 100)));
         if (fun.equals("19")&&((int) Capabilities.number(meta, "ocfg", 0)&16384)!=0) slider(c, id, "Solltemperatur", "c03",
                 "a02", ((int) Capabilities.number(meta, "ocfg", 0)&32768)!=0?1:.5);
         if (fun.equals("44")) {
-            c.addView(action("Szene ausführen", id, "c02", "1"));
+            TextView run=primary(this, "▶  Szene ausführen", ()->knx.command(id, "c02", "1"));
+            run.setMinHeight(dp(this, 72));
+            run.setEnabled(buttonKnxAllowed(id, "c02", "1"));
+            run.setAlpha(run.isEnabled()?1:.5f);
+            gap(c, 8);
+            c.addView(run, new LinearLayout.LayoutParams(-1, -2));
         }
         if (fun.equals("19")) {
             int bits=(int) Capabilities.number(meta, "ocfg", 0);
@@ -765,7 +770,10 @@ abstract class HomeScreens extends DashboardState {
             }
             if (knx.state(id, "a08")==null) c.addView(text(this, "Schutzstatus unbekannt · Temperaturbefehle gesperrt", 11, MUTED));
         }
-        if (KnxTypes.supported(fun)) {
+        if (KnxTypes.music(fun)) {
+            gap(c, 4);
+            knxMediaPanel(c, id, meta, hardwareKnxState(id));
+        } else if (KnxTypes.supported(fun)) {
             Map<String, String> values=hardwareKnxState(id);
             for (KnxTypes.Reading reading:KnxTypes.readings(meta, values)) c.addView(text(this, reading.label+" · "+reading.display(), 15,
                     TEXT));
@@ -782,7 +790,6 @@ abstract class HomeScreens extends DashboardState {
                 button.setMinHeight(dp(this, 64));
                 line.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
             }
-            if (KnxTypes.music(fun)&&KnxTypes.feature(meta, 16)&&KnxTypes.volumeBounds(meta)) slider(c, id, "Lautstärke", "c05", "a05", 1);
         }
         String temp=knx.state(id, "a03");
         if (Capabilities.climate(fun)&&temp!=null&&!temp.equals("100")) {
@@ -792,6 +799,104 @@ abstract class HomeScreens extends DashboardState {
         gap(c, 8);
         c.addView(text(this, config.roomName(binding.optString("room")), 11, MUTED));
         return c;
+    }
+
+    /** Now playing, a large transport row, volume and secondary choices for KNX media objects. */
+    private void knxMediaPanel(LinearLayout c, String id, JSONObject meta, Map<String, String> values) {
+        List<KnxTypes.Action> actions=KnxTypes.actions(meta, values);
+        String title=KnxTypes.feature(meta, 256)?KnxTypes.mediaTitle(KnxTypes.decode(values.get("a07"))):null;
+        String artist=KnxTypes.feature(meta, 1024)?KnxTypes.decode(values.get("a09")):null;
+        String album=KnxTypes.feature(meta, 512)?KnxTypes.decode(values.get("a08")):null;
+        String playlist=KnxTypes.feature(meta, 2048)?KnxTypes.decode(values.get("a06")):null;
+        TextView heading=text(this, title==null||title.isEmpty()?"Kein Titel gemeldet":title, 24, title==null||title.isEmpty()?MUTED:TEXT);
+        heading.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        heading.setMaxLines(2);
+        c.addView(heading);
+        String sub=String.join(" · ", Arrays.asList(artist, album).stream().filter(v->v!=null&&!v.isEmpty())
+                .collect(java.util.stream.Collectors.toList()));
+        if (!sub.isEmpty()) {
+            gap(c, 4);
+            c.addView(text(this, sub, 15, MUTED));
+        }
+        LinearLayout badges=row(this);
+        String playing=values.get("a02"), muted=values.get("a04");
+        if ("1".equals(playing)||"0".equals(playing)) badges.addView(mediaBadge("1".equals(playing)?"Spielt":"Pausiert", "1".equals(playing)?CYAN:MUTED));
+        if ("1".equals(muted)) badges.addView(mediaBadge("Stumm", AMBER));
+        if (playlist!=null&&!playlist.isEmpty()) badges.addView(mediaBadge(playlist, MUTED));
+        if (badges.getChildCount()>0) {
+            gap(c, 10);
+            c.addView(badges);
+        }
+        gap(c, 16);
+        LinearLayout transport=row(this);
+        mediaButton(transport, id, actions, "c03", "0", "previous", "Zurück");
+        if ("1".equals(playing)) mediaButton(transport, id, actions, "c02", "0", "pause", "Pause");
+        else mediaButton(transport, id, actions, "c02", "1", "play", "Abspielen");
+        mediaButton(transport, id, actions, "c03", "1", "next", "Weiter");
+        if (transport.getChildCount()>0) c.addView(transport);
+        LinearLayout volume=row(this);
+        mediaButton(volume, id, actions, "c04", "0", "minus", "Leiser");
+        mediaButton(volume, id, actions, "c06", "1".equals(muted)?"0":"1", "music", "1".equals(muted)?"Ton an":"Stumm");
+        mediaButton(volume, id, actions, "c04", "1", "plus", "Lauter");
+        if (volume.getChildCount()>0) {
+            gap(c, 8);
+            c.addView(volume);
+        }
+        if (KnxTypes.feature(meta, 16)&&KnxTypes.volumeBounds(meta)) slider(c, id, "Lautstärke", "c05", "a05", 1);
+        LinearLayout extra=row(this);
+        for (KnxTypes.Action a:actions) {
+            if (!a.key.equals("c07")&&!a.key.equals("c08")) continue;
+            boolean active=a.key.equals("c07")&&a.value.equals(values.get("a03"));
+            String label=a.key.equals("c08")?(a.value.equals("0")?"‹ Wiedergabeliste":"Wiedergabeliste ›"):a.label;
+            TextView chip=button(this, label, ()->sendTypedKnx(id, a));
+            chip.setMinHeight(dp(this, 48));
+            if (active) {
+                chip.setTextColor(CYAN);
+                chip.setBackground(bg(NAV, dp(this, 12)));
+            }
+            chip.setEnabled(buttonKnxAllowed(id, a.key, a.value));
+            chip.setAlpha(chip.isEnabled()?1:.4f);
+            extra.addView(chip);
+        }
+        if (extra.getChildCount()>0) {
+            settingsLabel(c, "Wiedergabe");
+            c.addView(extra);
+        }
+    }
+
+    private TextView mediaBadge(String label, int color) {
+        TextView b=text(this, label, 14, color==MUTED?TEXT:color);
+        b.setPadding(dp(this, 12), dp(this, 6), dp(this, 12), dp(this, 6));
+        b.setBackground(bg((color&0x00ffffff)|0x22000000, dp(this, 14)));
+        b.setMaxLines(1);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2, -2);
+        p.rightMargin=dp(this, 8);
+        b.setLayoutParams(p);
+        return b;
+    }
+
+    /** Large icon button for an action the object offers; absent actions add nothing. */
+    private void mediaButton(LinearLayout row, String id, List<KnxTypes.Action> actions, String key, String value, String icon, String label) {
+        KnxTypes.Action match=null;
+        for (KnxTypes.Action a:actions) if (a.key.equals(key)&&a.value.equals(value)) match=a;
+        if (match==null) return;
+        final KnxTypes.Action action=match;
+        LinearLayout b=column(this);
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22009fc7),
+                bg(NAV, dp(this, 14)), null));
+        View i=Icons.view(this, icon, CYAN, 28, false);
+        ((LinearLayout.LayoutParams) i.getLayoutParams()).gravity=Gravity.CENTER_HORIZONTAL;
+        b.addView(i);
+        TextView t=text(this, label, 13, TEXT);
+        b.addView(t, new LinearLayout.LayoutParams(-2, -2));
+        b.setContentDescription(label);
+        b.setEnabled(buttonKnxAllowed(id, key, value));
+        b.setAlpha(b.isEnabled()?1:.35f);
+        b.setOnClickListener(v->sendTypedKnx(id, action));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0, dp(this, 76), 1);
+        if (row.getChildCount()>0) p.leftMargin=dp(this, 8);
+        row.addView(b, p);
     }
 
     private CoverPanel knxCoverPanel(String id, String fun) {
@@ -850,6 +955,13 @@ abstract class HomeScreens extends DashboardState {
         knx.command(id, command, String.valueOf(Math.round(v)));
     }
 
+    /** Colour temperature in whole Kelvin; other values keep one decimal. */
+    private static String kelvinOr(double value, JSONObject o, String command) {
+        if (o.optString("ofun").equals("9")&&command.equals("c04")) return Math.round(value)+" K";
+        if (KnxTypes.music(o.optString("ofun"))&&command.equals("c05")) return String.valueOf(Math.round(value));
+        return String.format(Locale.GERMANY, "%.1f", value);
+    }
+
     private void slider(LinearLayout c, String id, String label, String command, String feedback, double step) {
         JSONObject o=knx.metadata(id);
         double lo=Capabilities.min(o, command), hi=Capabilities.max(o, command);
@@ -865,15 +977,17 @@ abstract class HomeScreens extends DashboardState {
             Logs.ignored("HomeScreens.slider", ignored);
         }
         gap(c, 10);
-        TextView text=text(this, label+" · "+(current==null?"unbekannt":String.format(Locale.GERMANY, "%.1f", current)), 12, MUTED);
+        TextView text=text(this, label+" · "+(current==null?"unbekannt":kelvinOr(current, o, command)), 12, MUTED);
         c.addView(text);
-        SeekBar slider=Capabilities.brightness(o.optString("ofun"))&&command.equals("c03")?new LightStrip(this, false):new SeekBar(this);
+        boolean kelvin=o.optString("ofun").equals("9")&&command.equals("c04");
+        String unit=kelvin?" K":" %";
+        SeekBar slider=Capabilities.brightness(o.optString("ofun"))&&command.equals("c03")||kelvin?new LightStrip(this, kelvin):new SeekBar(this);
         int steps=(int) Math.min(10000, Math.round((hi-lo)/step));
         slider.setProgressTintList(android.content.res.ColorStateList.valueOf(CYAN));
         slider.setThumbTintList(android.content.res.ColorStateList.valueOf(CYAN));
         slider.setMax(steps);
         if (current!=null) slider.setProgress((int) Math.round((current-lo)/step));
-        if (slider instanceof LightStrip)((LightStrip) slider).value(current==null?"Unbekannt":Math.round(current)+" %");
+        if (slider instanceof LightStrip)((LightStrip) slider).value(current==null?"Unbekannt":Math.round(current)+unit);
         slider.setEnabled(knx.live()&&!knx.busy(id)&&current!=null&&(!o.optString("ofun").equals("19")||knx.state(id, "a08")!=null));
         slider.setAlpha(slider.isEnabled()?1:.35f);
         c.addView(slider, new LinearLayout.LayoutParams(-1, dp(this, slider instanceof LightStrip?88:64)));
@@ -883,9 +997,9 @@ abstract class HomeScreens extends DashboardState {
             }
             public void onProgressChanged(SeekBar s, int p, boolean user) {
                 if (user) {
-                    text.setText(label+" · "+String.format(Locale.GERMANY, "%.1f", lo+p*step));
+                    text.setText(label+" · "+kelvinOr(lo+p*step, o, command));
                     if (slider instanceof LightStrip) {
-                        ((LightStrip) slider).value(Math.round(lo+p*step)+" %");
+                        ((LightStrip) slider).value(Math.round(lo+p*step)+unit);
                         if (!modal) onStopTrackingTouch(s);
                     }
                 }
