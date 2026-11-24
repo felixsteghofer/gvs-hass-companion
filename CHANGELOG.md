@@ -7,6 +7,18 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- New **Calendar** page on the panel, in its own sidebar entry. It shows a month
+  overview with coloured markers beside an agenda for the chosen day and the
+  following week, and appears once a calendar is configured.
+- Choose calendars per panel under **Show on panel → Calendar**: any number of
+  Home Assistant calendars and ICS/webcal links (up to eight), each with a colour.
+  ICS links are read by Home Assistant and never sent to the panel.
+- Mark one Home Assistant calendar as the default to create events from the
+  panel (**Neuer Termin**). Saving checks that the calendar accepts new events;
+  the panel account also needs control permission for it. Interaction test mode
+  never creates events.
+- The integration now requires `ical` (the library HA's own calendars use).
+
 ## 0.1.53 — 2026-11-18
 
 _Panel app 0.1.53._

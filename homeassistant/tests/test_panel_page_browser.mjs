@@ -90,6 +90,27 @@ try {
   await root.getByRole('button',{name:'Save card',exact:true}).click();
   await root.getByRole('status').filter({hasText:'Custom card saved.'}).waitFor();
   await root.getByText('Living lights updated',{exact:true}).waitFor();
+  // Calendars: several sources; only a calendar that accepts events can be the default.
+  const setCalendar=value=>root.locator('#calendar-form > ha-form').evaluate((e,value)=>e.dispatchEvent(new CustomEvent('value-changed',{
+    detail:{value:{...e.data,...value}},bubbles:true,composed:true})),value);
+  await root.getByRole('button',{name:'Add calendar',exact:true}).click();
+  await root.locator('#calendar-form > ha-form').waitFor();
+  await setCalendar({entity_id:'calendar.holidays',default:true});
+  await root.getByRole('button',{name:'Add',exact:true}).click();
+  await root.locator('#calendar-error').getByText('can’t take new events',{exact:false}).waitFor();
+  await setCalendar({default:false});
+  await root.getByRole('button',{name:'Add',exact:true}).click();
+  await root.getByRole('status').filter({hasText:'Calendar added.'}).waitFor();
+  await root.getByRole('button',{name:'Add calendar',exact:true}).click();
+  await root.locator('#calendar-form > ha-form').waitFor();
+  assert.equal(await root.locator('#calendar-form > ha-form').evaluate(e=>e.data.default),true);
+  await setCalendar({entity_id:'calendar.family',color:'rose'});
+  await root.getByRole('button',{name:'Add',exact:true}).click();
+  await root.getByText('Default · new events',{exact:true}).waitFor();
+  await root.getByText('Holidays',{exact:true}).waitFor();
+  await root.locator('#calendars').getByText('read-only',{exact:false}).waitFor();
+  await root.locator('#calendars').scrollIntoViewIfNeeded();
+  await page.screenshot({path:output+'/calendars-desktop.png'});
   // Entity target edits use the same page and survive reloading.
   const target=root.locator('#targets > ha-selector');
   await root.evaluate(e=>{

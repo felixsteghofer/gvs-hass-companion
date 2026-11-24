@@ -12,6 +12,7 @@ from homeassistant.components import panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.exceptions import HomeAssistantError
 
+from .calendars import MAX_SOURCES, check_feed, describe, entry_calendars, validate_calendars, writable
 from .cards import entry_cards, profile_options, validate_cards
 from .const import DOMAIN
 from .deployment import KEY as DEPLOYMENT
@@ -107,6 +108,9 @@ def checklist(state):
                     else "Choose when the doorbell rings and its sound.")},
         {"id": "cards", "title": "Add custom cards", "tab": "display", "optional": True, "done": cards > 0,
          "detail": f"{cards} custom card{'s' if cards != 1 else ''}." if cards else "Optional: room lighting cards."},
+        {"id": "calendar", "title": "Add calendars", "tab": "display", "optional": True, "done": bool(state.get("calendars")),
+         "detail": (f"{len(state['calendars'])} calendar{'s' if len(state['calendars']) != 1 else ''} on the panel’s Calendar page."
+                    if state.get("calendars") else "Optional: Home Assistant calendars or ICS links.")},
     ]
     if mapping.get("detection", {}).get("status") == "ambiguous":
         items.insert(4, {"id": "s7", "title": "Choose the S7 in the ETS project", "tab": "knx", "done": False,
@@ -164,6 +168,7 @@ async def overview(hass, panel):
         "command_mode": command_mode(panel),
         "entities": len(snapshot["entities"]), "controls": len(snapshot["controls"]),
         "sync_targets": entry.options.get("sync_targets", {}), "cards": entry_cards(entry),
+        "calendars": [describe(hass, source, entry.options.get("default_calendar")) for source in entry_calendars(entry)],
         "deployment": {k: dep.get(k) for k in ("status", "mode", "running", "app_installed", "app_sha256", "bundled_app",
                                                  "installed_app_version", "bundled_app_version", "app_current",
                                                  "host", "action", "error")},
@@ -237,6 +242,63 @@ async def page_card_delete(hass, panel, msg):
     if msg["card_id"] not in {c["id"] for c in cards}:
         raise PageError("This card no longer exists. Reload the page.")
     options["cards"] = [c for c in cards if c["id"] != msg["card_id"]]
+    write(hass, panel, options)
+    return await overview(hass, panel)
+
+
+@command({vol.Required("type"): "dahoam/page/calendar", vol.Required("profile_id"): str, vol.Required("calendar"): dict,
+          vol.Optional("calendar_id", default=""): str})
+async def page_calendar(hass, panel, msg):
+    """Add or replace one calendar source; links are fetched once so mistakes show immediately."""
+    current = entry_calendars(panel.entry)
+    existing = next((c for c in current if c["id"] == msg["calendar_id"]), None)
+    if msg["calendar_id"] and existing is None:
+        raise PageError("This calendar no longer exists. Reload the page.")
+    if existing is None and len(current) >= MAX_SOURCES:
+        raise PageError(f"A panel shows up to {MAX_SOURCES} calendars.")
+    value = {k: v for k, v in msg["calendar"].items() if k in ("type", "entity_id", "url", "name", "color")}
+    value["id"] = msg["calendar_id"] or None
+    # The page never receives a saved link (it may hold a private token); empty keeps it.
+    if existing and existing["type"] == "ics" and value.get("type") == "ics" and not str(value.get("url") or "").strip():
+        value["url"] = existing["url"]
+    try:
+        source = validate_calendars([value])[0]
+    except ValueError as error:
+        raise PageError(f"{error}.") from None
+    if source["type"] == "entity" and hass.states.get(source["entity_id"]) is None:
+        raise PageError("This calendar entity is not available in Home Assistant.")
+    if source["type"] == "ics" and (existing is None or existing.get("url") != source["url"]):
+        try:
+            await check_feed(hass, source["url"])
+        except Exception:
+            # Never reflect fetch or parser text: it can echo the private link.
+            raise PageError("The calendar link could not be read. Use the ICS (iCal) address of the calendar.") from None
+    options = dict(panel.entry.options)
+    if msg["calendar"].get("default"):
+        # Checked on setup: the panel can only add events where HA supports creating them.
+        if not writable(hass, source):
+            raise PageError("This calendar can’t take new events. Choose a Home Assistant calendar that supports "
+                            "creating events (for example a Local Calendar or Google Calendar) as the default.")
+        options["default_calendar"] = source["id"]
+    elif options.get("default_calendar") == source["id"]:
+        options.pop("default_calendar")
+    calendars = [source if c["id"] == source["id"] else c for c in current]
+    if existing is None:
+        calendars.append(source)
+    options["calendars"] = calendars
+    write(hass, panel, options)
+    return await overview(hass, panel)
+
+
+@command({vol.Required("type"): "dahoam/page/calendar_delete", vol.Required("profile_id"): str,
+          vol.Required("calendar_id"): str})
+async def page_calendar_delete(hass, panel, msg):
+    current = entry_calendars(panel.entry)
+    if msg["calendar_id"] not in {c["id"] for c in current}:
+        raise PageError("This calendar no longer exists. Reload the page.")
+    options = dict(panel.entry.options, calendars=[c for c in current if c["id"] != msg["calendar_id"]])
+    if options.get("default_calendar") == msg["calendar_id"]:
+        options.pop("default_calendar")
     write(hass, panel, options)
     return await overview(hass, panel)
 
@@ -316,6 +378,6 @@ async def async_register_page(hass):
     await panel_custom.async_register_panel(hass, frontend_url_path=URL_PATH, webcomponent_name="dahoam-panel",
                                             module_url=f"/dahoam/panel.js?v={VERSION}", require_admin=True,
                                             config={"version": VERSION})
-    for handler in (page_list, page_get, page_targets, page_card, page_card_delete, page_project, page_s7,
-                    page_account, page_inventory_approve):
+    for handler in (page_list, page_get, page_targets, page_card, page_card_delete, page_calendar, page_calendar_delete,
+                    page_project, page_s7, page_account, page_inventory_approve):
         websocket_api.async_register_command(hass, handler)

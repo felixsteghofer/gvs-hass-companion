@@ -63,6 +63,9 @@ async def main():
     eid='scene.'+name
     er.async_get(hass).async_get_or_create('scene','knx',eid,suggested_object_id=name,original_name='Lights '+name)
     hass.states.async_set(eid,'unknown',{'friendly_name':'Lights '+name})
+   # Synthetic calendars: one accepts new events (CREATE_EVENT), one is read-only.
+   hass.states.async_set('calendar.family','off',{'friendly_name':'Family','supported_features':7})
+   hass.states.async_set('calendar.holidays','off',{'friendly_name':'Holidays','supported_features':0})
    await hass.async_start()
    if os.environ.get('DAHOAM_TEST_DISCOVERY'):
     # A real DHCP discovery of a synthetic GVS-block MAC on a documentation address.

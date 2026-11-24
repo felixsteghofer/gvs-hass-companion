@@ -25,8 +25,9 @@ def test_checklist_all_done_and_next_step():
     assert {i["id"]: i["detail"] for i in c["items"]} == {
         "install": "Panel app installed.", "activate": "Panel app selected as Home.",
         "signin": "Signed in and connected.", "entities": "125 entities configured for this panel.", "project": "“Dahoam” imported.",
-        "mappings": "12 approved · 0 ready to review · 6 need attention", "doorbell": "Configured and saved on the panel.", "cards": "1 custom card."}
-    assert [i["id"] for i in c["items"]] == ["install", "signin", "entities", "project", "mappings", "activate", "doorbell", "cards"]
+        "mappings": "12 approved · 0 ready to review · 6 need attention", "doorbell": "Configured and saved on the panel.", "cards": "1 custom card.",
+        "calendar": "Optional: Home Assistant calendars or ICS links."}
+    assert [i["id"] for i in c["items"]] == ["install", "signin", "entities", "project", "mappings", "activate", "doorbell", "cards", "calendar"]
 
 
 def test_checklist_reports_test_mode_open_mappings_and_new_panels():

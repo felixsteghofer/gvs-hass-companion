@@ -119,6 +119,7 @@ public final class ModelTest {
         HaModelImportTest.run();
         ChartTest.run();
         MowerTest.run();
+        CalendarTest.run();
         System.out.println("Passed location merge/deletion, binding preservation, KNX bounds/protection, entity routing, registry inheritance, HA action and dashboard and CRC checks.");
     }
 }

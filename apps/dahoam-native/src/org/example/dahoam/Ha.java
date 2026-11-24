@@ -231,6 +231,35 @@ final class Ha {
         }
     }
 
+    /** Calendar sources of the current profile (id, name, colour, default); empty without a profile. */
+    JSONArray calendars() {
+        CompanionProfile p=companion;
+        JSONArray sources=ready&&profileCurrent&&p!=null?p.data.optJSONArray("calendars"):null;
+        return sources==null?new JSONArray():sources;
+    }
+
+    synchronized void calendarEvents(String start, int days, ReadCallback callback) {
+        try {
+            if (!ready||!profileCurrent||profileId().isEmpty()) throw new IOException();
+            readQuery(new JSONObject().put("type", "dahoam/calendar/events").put("profile_id", profileId()).put("start", start)
+                    .put("days", days), callback);
+        } catch (Exception failed) {
+            ui.post(()->callback.complete(null, "Profil nicht verfügbar"));
+        }
+    }
+
+    /** Adds an event to the profile's default calendar; HA checks write support and the account's rights. */
+    synchronized void calendarCreate(JSONObject event, ReadCallback callback) {
+        try {
+            if (!ready||!profileCurrent||profileId().isEmpty()) throw new IOException();
+            JSONObject query=new JSONObject().put("type", "dahoam/calendar/create").put("profile_id", profileId());
+            for (String key:new String[]{"title", "start", "end", "all_day", "location"}) query.put(key, event.get(key));
+            readQuery(query, callback);
+        } catch (Exception failed) {
+            ui.post(()->callback.complete(null, "Profil nicht verfügbar"));
+        }
+    }
+
     interface ReadCallback {
         void complete(Object result, String error);
     }
@@ -1438,6 +1467,7 @@ final class Ha {
         }
         if (!ready||mock
                 ||!(Arrays.asList("dahoam/cards/action", "dahoam/bell/poll", "dahoam/bell/chunk", "dahoam/profiles", "dahoam/settings/sync",
+                "dahoam/calendar/events", "dahoam/calendar/create",
                 "recorder/statistics_during_period", "energy/get_prefs", "camera/stream", "media_source/resolve_media").contains(type)
                 ||weatherQuery(payload)||SonosFavorites.query(payload))) {
             ui.post(()->callback.complete(null, "Datenquelle nicht verfügbar"));

@@ -34,6 +34,8 @@ async def async_setup(hass, config):
     register_bell(hass)
     from .panel_settings import register_settings
     register_settings(hass)
+    from .calendars import register_calendars
+    register_calendars(hass)
     from .mapping_workspace import async_register_workspace
     await async_register_workspace(hass)
     from .deployment import async_setup_deployment
@@ -256,6 +258,7 @@ class Panel:
         entities, devices, areas = self.registry()
         selected, controls = selected_entities(self.entry.options, entities, devices, areas)
         from .cards import validate_cards, dependencies, resolved_cards, entry_cards, profile_options
+        from .calendars import panel_sources
         cards = validate_cards(entry_cards(self.entry))
         required = dependencies(cards, entities, devices)
         selected |= required
@@ -276,4 +279,5 @@ class Panel:
                 "entities": registry, "devices": [d for did, d in devices.items() if did in device_ids],
                 "states": [state.as_dict() for eid in sorted(selected) if (state := self.hass.states.get(eid)) is not None],
                 "controls": sorted(controls),
-                "cards": resolved_cards(cards, entities, devices, selected, controls, areas)}
+                "cards": resolved_cards(cards, entities, devices, selected, controls, areas),
+                "calendars": panel_sources(self.hass, self.entry, user)}

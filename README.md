@@ -21,7 +21,9 @@ In Home Assistant, open **Settings → Devices & services → GVS Hass Companion
 Configure → Open panel settings**, or use the link on the panel's device page.
 The panel page is the single configuration surface:
 
-- **Show on panel:** entities, areas, floors, devices, labels and custom cards.
+- **Show on panel:** entities, areas, floors, devices, labels, custom cards and
+  calendars (HA calendars or ICS links; one HA calendar can be the default for
+  new events created on the panel).
 - **KNX:** shared ETS project, S7 selection and mapping review.
 - **Doorbell:** local KNX trigger, sound and volume.
 - **Maintenance:** install/update/recovery and optional non-admin panel access.

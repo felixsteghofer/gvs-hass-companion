@@ -901,7 +901,7 @@ public final class MainActivity extends SettingsScreens {
         homeSummaryLabels.clear();
         if (root==null) createShell();
         String title=page.equals("home")?"Zuhause":page.equals("room")?config.roomName(room):page.equals("detail")?(detailCard!=null
-                &&RoomLighting.is(detailCard)?"Beleuchtung":"Gerät im Detail"):page.equals("devices")?"Geräte":page.equals("favorites")?"Favoriten":page.equals("home_topic")?HomeLayout.title(homeTopic):"Einstellungen";
+                &&RoomLighting.is(detailCard)?"Beleuchtung":"Gerät im Detail"):page.equals("devices")?"Geräte":page.equals("favorites")?"Favoriten":page.equals("calendar")?"Kalender":page.equals("home_topic")?HomeLayout.title(homeTopic):"Einstellungen";
         pageTitle.setText(title);
         String nextRotaryScope=rotaryScreen();
         if (!nextRotaryScope.equals(rotaryScope)) {
@@ -916,6 +916,8 @@ public final class MainActivity extends SettingsScreens {
         badge.setTextColor(knx.live()?CYAN:MUTED);
         badge.setVisibility(page.equals("settings")?View.VISIBLE:View.GONE);
         if (layoutDone!=null) layoutDone.setVisibility(layoutEditScope.isEmpty()?View.INVISIBLE:View.VISIBLE);
+        LinearLayout calendarNav=navigationItems.get("calendar");
+        if (calendarNav!=null) calendarNav.setVisibility(CalendarScreen.available(ha)||page.equals("calendar")?View.VISIBLE:View.GONE);
         String selectedNav=page.equals("home_topic")||page.equals("room")?"home":page;
         if (!activeNav.equals(selectedNav)) {
             activeNav=selectedNav;
@@ -951,6 +953,9 @@ public final class MainActivity extends SettingsScreens {
                 break;
             case "favorites":
                 deviceView(true);
+                break;
+            case "calendar":
+                calendarView();
                 break;
             case "home_topic":
                 homeTopicView();
@@ -991,6 +996,7 @@ public final class MainActivity extends SettingsScreens {
         nav("⌂  Zuhause", "home");
         nav("☷  Geräte", "devices");
         nav("☆  Favoriten", "favorites");
+        nav("▦  Kalender", "calendar");
         View space=new View(this);
         sidebar.addView(space, new LinearLayout.LayoutParams(1, 0, 1));
         nav("⚙  Einstellungen", "settings");
@@ -1009,7 +1015,7 @@ public final class MainActivity extends SettingsScreens {
         menuSize.rightMargin=dp(this, 12);
         header.addView(menuButton, menuSize);
         String title=page.equals("home")?"Zuhause":page.equals("room")?config.roomName(room):page.equals("detail")?(detailCard!=null
-                &&RoomLighting.is(detailCard)?"Beleuchtung":"Gerät im Detail"):page.equals("devices")?"Geräte":page.equals("favorites")?"Favoriten":page.equals("home_topic")?HomeLayout.title(homeTopic):"Einstellungen";
+                &&RoomLighting.is(detailCard)?"Beleuchtung":"Gerät im Detail"):page.equals("devices")?"Geräte":page.equals("favorites")?"Favoriten":page.equals("calendar")?"Kalender":page.equals("home_topic")?HomeLayout.title(homeTopic):"Einstellungen";
         pageTitle=text(this, title, 28, TEXT);
         header.addView(pageTitle, new LinearLayout.LayoutParams(0, -2, 1));
         badge=text(this, (knx.mock?(knx.live()?"KNX · SIMULATION · online":"KNX · SIMULATION · offline")
@@ -1041,8 +1047,35 @@ public final class MainActivity extends SettingsScreens {
         setContentView(displayController==null?root:displayController.wrap(root));
     }
 
+    private CalendarScreen calendarScreen;
+
+    private void calendarView() {
+        if (!CalendarScreen.available(ha)) {
+            LinearLayout panel=card(this);
+            panel.addView(Icons.view(this, "calendar", MUTED, 40, false));
+            gap(panel, 12);
+            boolean waiting=!ha.ready||!ha.profileReady();
+            panel.addView(text(this, waiting?"Kalender wird geladen …":"Kein Kalender eingerichtet", 20, TEXT));
+            gap(panel, 6);
+            panel.addView(text(this, waiting?"Die Verbindung zu Home Assistant wird hergestellt."
+                    :"Kalender werden in Home Assistant für dieses Panel ausgewählt: Panel-Einstellungen → Show on panel → Calendar.", 14, MUTED));
+            appendSettingsCard(content, panel);
+            return;
+        }
+        if (calendarScreen==null) calendarScreen=new CalendarScreen(this, ha, new CalendarScreen.Host() {
+            public boolean test() {
+                return knx.interactionTest;
+            }
+
+            public void form(AlertDialog dialog, Runnable save) {
+                showForm(dialog, save, 560);
+            }
+        });
+        calendarScreen.build(content);
+    }
+
     private void nav(String label, String id) {
-        String[] names={"home", "devices", "favorites", "settings", "gvs"}, icons={"home", "devices", "star", "settings", "source-display"};
+        String[] names={"home", "devices", "favorites", "calendar", "settings", "gvs"}, icons={"home", "devices", "star", "calendar", "settings", "source-display"};
         String icon="home";
         for (int i=0;i<names.length;i++) if (names[i].equals(id)) icon=icons[i];
         boolean active=page.equals(id);

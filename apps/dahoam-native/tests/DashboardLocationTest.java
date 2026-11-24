@@ -4,7 +4,7 @@ final class DashboardLocationTest {
     static void run() throws Exception {
         Config c=Config.empty();
         c.mergeHa(new JSONArray(), new JSONArray().put(new JSONObject().put("area_id", "living").put("name", "Living")));
-        for (String page:new String[]{"home", "favorites", "devices", "room", "home_topic"}) {
+        for (String page:new String[]{"home", "favorites", "devices", "room", "home_topic", "calendar"}) {
             JSONObject saved=DashboardLocation.capture(page, "ha:living", "Licht", "energy", "light", "device-id");
             JSONObject restored=DashboardLocation.restore(new JSONObject(saved.toString()), c);
             ModelTest.check(restored.toString().equals(saved.toString()), "Dashboard destination round trip: "+page);
