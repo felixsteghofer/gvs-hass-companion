@@ -67,6 +67,42 @@ def setup():
     print(f'{NAME} is configured. Run ./bin/s7-emulator start')
 
 
+# The physical panel: 1440 x 720 px at 224.392 x 223.024 dpi (dumpsys display), i.e. a 163 x 82 mm screen.
+# Android sees the same pixels and density 160 on both; only the emulator window's size on the Mac differs.
+PANEL_WIDTH_MM = 1440 / 224.392 * 25.4
+
+
+def real_size_scale():
+    """Emulator window scale that shows the AVD at the panel's physical size on the Mac's main display."""
+    import ctypes
+    cg = ctypes.CDLL('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics')
+
+    class Size(ctypes.Structure):
+        _fields_ = [('width', ctypes.c_double), ('height', ctypes.c_double)]
+
+    class Rect(ctypes.Structure):
+        _fields_ = [('x', ctypes.c_double), ('y', ctypes.c_double), ('width', ctypes.c_double), ('height', ctypes.c_double)]
+
+    cg.CGMainDisplayID.restype = ctypes.c_uint32
+    cg.CGDisplayScreenSize.restype = Size
+    cg.CGDisplayScreenSize.argtypes = [ctypes.c_uint32]
+    cg.CGDisplayBounds.restype = Rect
+    cg.CGDisplayBounds.argtypes = [ctypes.c_uint32]
+    display = cg.CGMainDisplayID()
+    millimetres, points = cg.CGDisplayScreenSize(display).width, cg.CGDisplayBounds(display).width
+    if millimetres <= 0 or points <= 0:
+        return None
+    # Window scale 1 draws one device pixel per macOS point.
+    return round(PANEL_WIDTH_MM * points / millimetres / 1440, 4)
+
+
+def resize_window(scale):
+    """The emulator ignores -scale, its stored zoom and outside resize requests, so report the target size.
+    Dragging the window corner keeps the aspect ratio; the width alone sets the size."""
+    print(f'For the panel\'s physical size ({PANEL_WIDTH_MM:.0f} mm wide), drag the emulator window to '
+          f'{round(1440 * scale)} x {round(720 * scale)} pt.')
+
+
 def adb(*args, check=True):
     if not ADB:
         sys.exit('adb is required (reuse the installed Android platform tools).')
@@ -91,10 +127,13 @@ def main():
             print(f'{SERIAL} is already running.')
             return
         WORK.mkdir(parents=True, exist_ok=True)
+        # Real size by default, so touch targets look as large as on the panel; --fit-window keeps the automatic zoom.
+        extra = [arg for arg in opt.args if arg != '--fit-window']
+        scale = None if '--fit-window' in opt.args or '-no-window' in extra else real_size_scale()
         with (WORK / 'emulator.log').open('ab') as log:
             process = subprocess.Popen([str(emulator), '-avd', NAME, '-port', '5580',
                               '-no-boot-anim', '-no-snapshot', '-no-audio', '-gpu', 'host',
-                              *opt.args], env=ENV, stdout=log, stderr=subprocess.STDOUT,
+                              *extra], env=ENV, stdout=log, stderr=subprocess.STDOUT,
                              start_new_session=True)
         print(f'Starting {NAME}; log: {WORK / "emulator.log"}', flush=True)
         for _ in range(120):
@@ -104,6 +143,8 @@ def main():
                                     capture_output=True, text=True, timeout=10)
             if result.stdout.strip() == '1':
                 adb('shell', 'input', 'keyevent', '82')
+                if scale:
+                    resize_window(scale)
                 print(f'Ready: {SERIAL}')
                 return
             time.sleep(1)

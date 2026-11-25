@@ -71,11 +71,11 @@ are reachable through the emulator's network when the host network allows them.
 | Property | Physical S7 | Local AVD |
 | --- | --- | --- |
 | Android | 8.1.0 / API 27 | 8.1.0 / API 27 |
-| Display | 1440×720 | 1440×720, landscape |
+| Display | 1440×720, 224 × 223 dpi physical (163 × 82 mm) | 1440×720, landscape, window at the panel's physical size |
 | RAM | 2 GB | 2048 MB |
 | CPU | RK3326, 32-bit userspace | ARM64 virtual CPU, ARM64-only app ABI |
 | GPU | Mali-G31 | Mac host graphics through emulator translation |
-| Density | Not recorded | 160 dpi, provisional |
+| Density | 160 (reported by `wm density`) | 160 |
 | KNX / peripherals | UART and vendor integration | Not emulated |
 | Vendor OS / app | Rockchip system, GVS | AOSP; no GVS package |
 
@@ -87,11 +87,18 @@ emulation of Rockchip hardware or vendor firmware. It does not establish panel
 performance, 32-bit native compatibility, exact WebView behavior, GVS shared-system
 UID behavior, UART permissions, or physical KNX responses.
 
-To adjust density once measured on the panel:
-
-```sh
-./bin/s7-emulator adb shell wm density MEASURED_DPI
-```
+Android sees the same 1440×720 pixels and density 160 on both, so the app's
+layout matches the panel. The panel's glass is denser (224 dpi), so its controls
+are physically smaller than the 160 density suggests. `start` therefore sizes the
+emulator window to the panel's physical width on the Mac's main display. It
+computes the size from that display's dimensions, so touch targets look as large
+as on the panel. The emulator ignores `-scale`, its stored zoom and resize
+requests from System Events, so `start` prints the target size in points, for
+example `892 x 446 pt` on a 4K 27″ display. Drag the window corner to that
+width; the emulator keeps the aspect ratio.
+`./bin/s7-emulator start --fit-window` keeps the emulator's automatic window
+size. The emulator still reports 160 dpi for `xdpi`/`ydpi`; the app does
+not use those values.
 
 ## Stock GVS installation check — 2026-11-16
 

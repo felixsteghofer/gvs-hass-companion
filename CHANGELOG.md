@@ -7,6 +7,13 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- **Room lighting details fit on one screen** with color temperature shown.
+  The card name is the page title, power and brightness sit side by side, and
+  the rooms move to a footer line.
+- **The development AVD can match the panel's physical size.**
+  `bin/s7-emulator start` prints the window size, in points, that shows the
+  1440×720 screen at the panel's real 163 mm width on the Mac's main display.
+
 ## 0.1.63 — 2026-11-25
 
 _Panel app 0.1.63._

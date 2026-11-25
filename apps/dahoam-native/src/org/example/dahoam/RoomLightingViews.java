@@ -84,19 +84,27 @@ final class RoomLightingViews {
         hero.addView(emblem, new LinearLayout.LayoutParams(dp(c, 64), dp(c, 64)));
         LinearLayout titles=column(c);
         TextView title=text(c, card.optString("name"), 23, TEXT);
+        // The detail view moves the name into the page title and hides this row; the rooms move to the footer.
+        title.setTag(DETAIL_TITLE);
+        hero.setTag(DETAIL_HEADER);
         title.setTypeface(Typeface.create("sans-serif-medium", 0));
         titles.addView(title);
         gap(titles, 7);
         JSONArray areas=card.optJSONArray("areas");
         List<String> names=new ArrayList<>();
         for (int i=0;areas!=null&&i<areas.length();i++) names.add(host.room(areas.optString(i)));
-        titles.addView(text(c, android.text.TextUtils.join(" · ", names), 13, MUTED));
+        String rooms=android.text.TextUtils.join(" · ", names);
+        titles.addView(text(c, rooms, 13, MUTED));
         LinearLayout.LayoutParams titleSpace=new LinearLayout.LayoutParams(0, -2, 1);
         titleSpace.leftMargin=dp(c, 16);
         hero.addView(titles, titleSpace);
-        outer.addView(hero);
-        gap(outer, 20);
+        LinearLayout.LayoutParams heroSpace=new LinearLayout.LayoutParams(-1, -2);
+        heroSpace.bottomMargin=dp(c, 20);
+        outer.addView(hero, heroSpace);
         LinearLayout controls=column(c);
+        // Power and brightness side by side, so colour temperature fits below without scrolling.
+        LinearLayout top=row(c);
+        top.setGravity(Gravity.TOP);
         LinearLayout section=section(c, "Ein / Aus");
         if (local!=null&&power.equals("unknown")) {
             // Incomplete local feedback: offer both scenes instead of guessing a toggle direction.
@@ -111,8 +119,9 @@ final class RoomLightingViews {
             gap(section, 4);
             section.addView(toggle, new LinearLayout.LayoutParams(-1, -2));
         }
-        controls.addView(section);
-        gap(controls, 12);
+        LinearLayout.LayoutParams half=new LinearLayout.LayoutParams(0, -1, 1);
+        half.rightMargin=dp(c, 12);
+        top.addView(section, half);
         LinearLayout dim=section(c, "Helligkeit");
         boolean dimming=local!=null?local.dim&&!power.equals("off"):ready&&on;
         View darker=control(c, "down", "Dunkler", false, dimming, ()->host.send("darker", null)),
@@ -122,7 +131,8 @@ final class RoomLightingViews {
         pair(c, dim, darker, brighter);
         gap(dim, 6);
         dim.addView(text(c, "Gedrückt halten · nur eingeschaltete Leuchten", 12, MUTED));
-        controls.addView(dim);
+        top.addView(dim, new LinearLayout.LayoutParams(0, -1, 1));
+        controls.addView(top);
         double[] bounds=local!=null?null:RoomLighting.temperatures(card, states);
         if (bounds!=null) {
             gap(controls, 12);
@@ -173,6 +183,10 @@ final class RoomLightingViews {
             controls.addView(temperature);
         }
         outer.addView(controls);
+        if (!rooms.isEmpty()) {
+            gap(outer, 12);
+            outer.addView(text(c, rooms, 11, MUTED));
+        }
         return outer;
     }
 }
