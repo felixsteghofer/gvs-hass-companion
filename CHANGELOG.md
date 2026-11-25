@@ -14,6 +14,9 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
   1 Std 40 Min offen". "seit …" comes from the last real change in the history,
   because HA resets it on every restart. The header icon follows the device class
   (window, temperature, smoke, wind …).
+- **Media players**: repeat is now a single icon next to shuffle that cycles
+  off → all → one track, instead of the "Wiederholen" chip row.
+- **Shopping list**: removed the "Synchronisiert mit … in Home Assistant" hint.
 
 ## 0.1.60 — 2026-11-25
 

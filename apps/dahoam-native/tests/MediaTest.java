@@ -11,6 +11,8 @@ final class MediaTest {
         JSONObject stale=new JSONObject("{state:'unavailable',attributes:{media_title:'Old track',volume_level:0.7}}");
         check(MediaPresentation.summary(stale, true).equals("Nicht verfügbar")&&MediaPresentation.summary(stale, false)
                 .equals("Nicht verbunden"), "Stale title and volume cannot hide offline state");
+        check(MediaPresentation.nextRepeat("off").equals("all")&&MediaPresentation.nextRepeat("all").equals("one")
+                &&MediaPresentation.nextRepeat("one").equals("off")&&MediaPresentation.nextRepeat("").equals("all"), "Repeat cycles off, all, one");
         check(MediaPresentation.title(stale).equals("Nicht verfügbar"), "Unavailable player is never ready for music");
         stale.put("state", "paused");
         check(MediaPresentation.summary(stale, true).equals("Pausiert · Old track · 70 %"),

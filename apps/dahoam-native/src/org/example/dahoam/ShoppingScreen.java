@@ -80,8 +80,6 @@ final class ShoppingScreen {
             bp.rightMargin=0;
             row.addView(addButton);
             entry.addView(row);
-            gap(entry, 10);
-            entry.addView(text(activity, "Synchronisiert mit „"+info.optString("name", "Einkaufsliste")+"“ in Home Assistant", 12, MUTED));
             appendSettingsCard(root, entry);
         } else {
             input=null;

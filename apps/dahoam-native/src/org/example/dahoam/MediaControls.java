@@ -95,6 +95,11 @@ final class MediaControls extends LinearLayout {
         boolean shuffle=attrs.optBoolean("shuffle");
         if (attrs.has("shuffle")) addIcon(playback, "shuffle", shuffle?"Zufallswiedergabe ausschalten":"Zufallswiedergabe einschalten",
                 "shuffle_set", json("shuffle", !shuffle), false, shuffle);
+        if (attrs.has("repeat")) {
+            String repeat=attrs.optString("repeat", "off"), next=MediaPresentation.nextRepeat(repeat);
+            addIcon(playback, repeat.equals("one")?"repeat-one":"repeat", MediaPresentation.repeatLabel(repeat), "repeat_set", json("repeat", next),
+                    false, !repeat.equals("off"));
+        }
         left.addView(playback);
         if (sonos) {
             gap(left, 16);
@@ -120,18 +125,6 @@ final class MediaControls extends LinearLayout {
                 gap(right, 6);
                 right.addView(steps);
             }
-        }
-        JSONObject repeatPayload=json("repeat", "off");
-        if (attrs.has("repeat")&&host.can("repeat_set", repeatPayload)) {
-            settingsLabel(right, "Wiederholen");
-            LinearLayout line=row(context);
-            String[][] modes={{"off", "Aus"}, {"all", "Alle"}, {"one", "Titel"}};
-            for (String[] m:modes) {
-                LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0, -2, 1);
-                if (line.getChildCount()>0) p.leftMargin=dp(context, 8);
-                line.addView(chip(context, m[1], m[0].equals(attrs.optString("repeat")), ()->host.send("repeat_set", json("repeat", m[0]))), p);
-            }
-            right.addView(line);
         }
         host.options(right, "Quelle", "select_source", "source", attrs.optJSONArray("source_list"), attrs.optString("source"));
         host.options(right, "Klang", "select_sound_mode", "sound_mode", attrs.optJSONArray("sound_mode_list"), attrs.optString("sound_mode"));

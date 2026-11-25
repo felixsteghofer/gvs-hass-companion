@@ -145,6 +145,14 @@ final class Icons extends View {
                 path(3, 18, 6, 18, 18, 6, 21, 6);
                 path(17, 2, 21, 6, 17, 10);
                 break;
+            case "repeat":
+            case "repeat-one":
+                path(3, 11, 3, 5, 21, 5);
+                path(17, 1, 21, 5, 17, 9);
+                path(21, 13, 21, 19, 3, 19);
+                path(7, 15, 3, 19, 7, 23);
+                if (kind.equals("repeat-one")) path(10.5f, 10.5f, 12.5f, 9, 12.5f, 15);
+                break;
             case "knob":
                 circle(12, 12, 7);
                 line(12, 5, 12, 10);

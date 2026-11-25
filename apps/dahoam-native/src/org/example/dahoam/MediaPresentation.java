@@ -27,4 +27,15 @@ final class MediaPresentation {
         String title=HaCommands.attrs(state).optString("media_title");
         return title.isEmpty()?StateLabels.display(raw):title;
     }
+
+    /** Repeat cycles off → all → one → off with a single button. */
+    static String nextRepeat(String repeat) {
+        return "all".equals(repeat)?"one":"one".equals(repeat)?"off":"all";
+    }
+
+    /** Button label: the current mode and what a tap does. */
+    static String repeatLabel(String repeat) {
+        return "all".equals(repeat)?"Alle wiederholen · tippen für Titel":"one".equals(repeat)?"Titel wiederholen · tippen für aus"
+                :"Wiederholen aus · tippen für alle";
+    }
 }
