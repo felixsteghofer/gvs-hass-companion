@@ -668,6 +668,12 @@ abstract class HomeScreens extends DashboardState {
 
     String knxSummary(String uid) {
         List<KnxTypes.Reading> readings=KnxTypes.readings(knx.metadata(uid), hardwareKnxState(uid));
+        String fun=knx.metadata(uid).optString("ofun");
+        if (KnxTypes.valueSender(fun)) return "Aktion";
+        if (KnxTypes.sensor(fun)) {
+            String line=KnxTypes.summary(readings);
+            return line.isEmpty()?"Noch kein Messwert":line;
+        }
         StringBuilder out=new StringBuilder();
         int count=0;
         for (KnxTypes.Reading reading:readings) {
@@ -692,9 +698,9 @@ abstract class HomeScreens extends DashboardState {
         c.setContentDescription("KNX-Gerät: "+id);
         LinearLayout top=row(this);
         String category=Capabilities.category(fun);
-        int tint=category.equals("Licht")?AMBER:category.equals("Raumklima")?GREEN:BLUE;
+        int tint=category.equals("Licht")?AMBER:category.equals("Raumklima")||KnxTypes.energy(fun)?GREEN:BLUE;
         View icon=Icons.view(this,
-                category.equals("Licht")?"lamp":category.equals("Beschattung")?"blinds":category.equals("Raumklima")?"climate":category.equals("Szenen")?"scene":KnxTypes.music(fun)?"music":KnxTypes.category(fun).equals("Energie")?"energy":"sensor",
+                category.equals("Licht")?"lamp":category.equals("Beschattung")?"blinds":category.equals("Raumklima")?"climate":category.equals("Szenen")?"scene":KnxTypes.icon(fun, name),
                 tint, 42, true);
         LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(this, 50), dp(this, 50));
         ip.rightMargin=dp(this, 12);
@@ -714,7 +720,10 @@ abstract class HomeScreens extends DashboardState {
         if (KnxTypes.supported(fun)) state=knx.live()?KnxTypes.category(fun):"Offline · Status unbekannt";
         // Covers show their state in the panel below; a second line would repeat it.
         // Covers, lights and scenes show their state in their own controls; a status line would repeat it.
-        if (!knx.live()||!(Capabilities.cover(fun)||Capabilities.light(fun)||fun.equals("44")||KnxTypes.music(fun)))
+        boolean unsupported=knx.live()&&power==null&&!Capabilities.light(fun)&&!Capabilities.cover(fun)&&!Capabilities.climate(fun)
+                &&!fun.equals("44")&&!KnxTypes.supported(fun);
+        if (!knx.live()||!(Capabilities.cover(fun)||Capabilities.light(fun)||fun.equals("44")||KnxTypes.music(fun)||Capabilities.climate(fun)
+                ||KnxTypes.supported(fun)||unsupported))
             c.addView(text(this, state, 14, "1".equals(power)?CYAN:MUTED));
         gap(c, 8);
         if (Capabilities.light(fun)) {
@@ -743,8 +752,6 @@ abstract class HomeScreens extends DashboardState {
             c.addView(LightPanel.presets(this, knxPercent(id, "c03", "a02"), knx.live()&&!knx.busy(id), p->knxPercentCommand(id, "c03", p)));
         }
         if (fun.equals("9")) slider(c, id, "Farbtemperatur", "c04", "a04", Math.max(1, Capabilities.number(meta, "ocfg", 100)));
-        if (fun.equals("19")&&((int) Capabilities.number(meta, "ocfg", 0)&16384)!=0) slider(c, id, "Solltemperatur", "c03",
-                "a02", ((int) Capabilities.number(meta, "ocfg", 0)&32768)!=0?1:.5);
         if (fun.equals("44")) {
             TextView run=primary(this, "▶  Szene ausführen", ()->knx.command(id, "c02", "1"));
             run.setMinHeight(dp(this, 72));
@@ -753,52 +760,171 @@ abstract class HomeScreens extends DashboardState {
             gap(c, 8);
             c.addView(run, new LinearLayout.LayoutParams(-1, -2));
         }
-        if (fun.equals("19")) {
-            int bits=(int) Capabilities.number(meta, "ocfg", 0);
-            if ((bits&4)!=0) {
-                LinearLayout modes=row(this);
-                if ((bits&1024)!=0) modes.addView(action("Heizen", id, "c04", "1"));
-                if ((bits&2048)!=0) modes.addView(action("Kühlen", id, "c04", "2"));
-                c.addView(modes);
-            }
-            if ((bits&8)!=0) {
-                LinearLayout modes=row(this);
-                modes.addView(action("Komfort", id, "c05", "0"));
-                modes.addView(action("Standby", id, "c05", "1"));
-                modes.addView(action("Sparen", id, "c05", "2"));
-                c.addView(modes);
-            }
-            if (knx.state(id, "a08")==null) c.addView(text(this, "Schutzstatus unbekannt · Temperaturbefehle gesperrt", 11, MUTED));
-        }
+        if (Capabilities.climate(fun)&&knx.live()) knxClimatePanel(c, id, meta);
         if (KnxTypes.music(fun)) {
             gap(c, 4);
             knxMediaPanel(c, id, meta, hardwareKnxState(id));
         } else if (KnxTypes.supported(fun)) {
             Map<String, String> values=hardwareKnxState(id);
-            for (KnxTypes.Reading reading:KnxTypes.readings(meta, values)) c.addView(text(this, reading.label+" · "+reading.display(), 15,
-                    TEXT));
+            if (knx.live()) knxReadings(c, KnxTypes.readings(meta, values));
             List<KnxTypes.Action> actions=KnxTypes.actions(meta, values);
-            LinearLayout line=null;
-            for (int i=0;i<actions.size();i++) {
-                if (i%3==0) {
-                    line=row(this);
-                    c.addView(line);
+            if (!actions.isEmpty()) {
+                gap(c, 4);
+                LinearLayout line=row(this);
+                for (int i=0;i<actions.size();i++) {
+                    KnxTypes.Action command=actions.get(i);
+                    TextView button=i==0?primary(this, "▶  "+command.label, ()->sendTypedKnx(id, command))
+                            :button(this, command.label, ()->sendTypedKnx(id, command));
+                    button.setEnabled(buttonKnxAllowed(id, command.key, command.value));
+                    button.setAlpha(button.isEnabled()?1:.5f);
+                    button.setMinHeight(dp(this, 72));
+                    LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0, -2, i==0?2:1);
+                    if (i>0) p.leftMargin=dp(this, 8);
+                    line.addView(button, p);
                 }
-                KnxTypes.Action command=actions.get(i);
-                TextView button=button(this, command.label, ()->sendTypedKnx(id, command));
-                button.setEnabled(buttonKnxAllowed(id, command.key, command.value));
-                button.setMinHeight(dp(this, 64));
-                line.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
+                c.addView(line);
             }
-        }
-        String temp=knx.state(id, "a03");
-        if (Capabilities.climate(fun)&&temp!=null&&!temp.equals("100")) {
-            gap(c, 6);
-            c.addView(text(this, "Raumtemperatur · "+temp, 14, TEXT));
+        } else if (unsupported) {
+            c.addView(text(this, "Dieser KNX-Objekttyp ("+(fun.isEmpty()?"unbekannt":fun)+") wird vom Panel noch nicht dargestellt.", 14, MUTED));
         }
         gap(c, 8);
         c.addView(text(this, config.roomName(binding.optString("room")), 11, MUTED));
         return c;
+    }
+
+    /** Room temperature, a setpoint stepper and the mode/profile choices the object's configuration offers. */
+    private void knxClimatePanel(LinearLayout c, String id, JSONObject meta) {
+        KnxClimate k=KnxClimate.of(meta, hardwareKnxState(id));
+        LinearLayout top=row(this);
+        top.setGravity(Gravity.TOP);
+        LinearLayout now=column(this);
+        now.addView(text(this, "Raumtemperatur", 13, MUTED));
+        gap(now, 4);
+        TextView current=text(this, KnxClimate.temperature(k.current), 46, Double.isFinite(k.current)?TEXT:MUTED);
+        current.setTypeface(android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL));
+        now.addView(current);
+        LinearLayout badges=row(this);
+        // Choices shown below already highlight the active mode/profile; badges only for read-only values.
+        if (k.modeLabel()!=null&&!k.hasModes()) badges.addView(mediaBadge(k.modeLabel(), "1".equals(k.mode)?AMBER:BLUE));
+        if (k.profileLabel()!=null&&!k.hasProfiles()) badges.addView(mediaBadge(k.profileLabel(), MUTED));
+        if (badges.getChildCount()>0) {
+            gap(now, 10);
+            now.addView(badges);
+        }
+        top.addView(now, new LinearLayout.LayoutParams(0, -2, 1));
+        if (k.hasSetpoint()) {
+            LinearLayout target=column(this);
+            target.addView(text(this, "Solltemperatur", 13, MUTED));
+            gap(target, 6);
+            LinearLayout line=row(this);
+            line.setBackground(outline(BG, dp(this, 18)));
+            line.setPadding(dp(this, 6), dp(this, 6), dp(this, 6), dp(this, 6));
+            for (int direction:new int[]{-1, 0, 1}) {
+                if (direction==0) {
+                    TextView value=text(this, KnxClimate.temperature(k.setpoint), 32, TEXT);
+                    value.setGravity(Gravity.CENTER);
+                    value.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+                    line.addView(value, new LinearLayout.LayoutParams(0, dp(this, 72), 1));
+                    continue;
+                }
+                double next=k.next(direction);
+                String wire=Double.isFinite(next)?KnxClimate.wire(next):"";
+                TextView b=button(this, direction<0?"−":"+", ()->{
+                    if (!wire.isEmpty()&&buttonKnxAllowed(id, "c03", wire)) knx.command(id, "c03", wire);
+                });
+                b.setContentDescription("Solltemperatur "+(direction<0?"senken":"erhöhen"));
+                boolean enabled=!wire.isEmpty()&&buttonKnxAllowed(id, "c03", wire);
+                b.setEnabled(enabled);
+                b.setAlpha(enabled?1:.35f);
+                b.setTextSize(readableSize(24));
+                b.setBackground(bg(NAV, dp(this, 14)));
+                b.setTextColor(CYAN);
+                line.addView(b, new LinearLayout.LayoutParams(dp(this, 72), dp(this, 72)));
+            }
+            target.addView(line);
+            String note=!k.protectionKnown?"Schutzstatus unbekannt · Temperaturbefehle gesperrt":k.setpointLocked()?"Vor Ort gesperrt"
+                    :!Double.isFinite(k.setpoint)?"Sollwert noch nicht gemeldet":"";
+            if (!note.isEmpty()) {
+                gap(target, 6);
+                target.addView(text(this, note, 12, MUTED));
+            }
+            top.addView(target, new LinearLayout.LayoutParams(dp(this, 360), -2));
+        }
+        c.addView(top);
+        if (k.hasModes()) knxChoices(c, id, "Betriebsart", "c04", k.modes(), k.mode, k.modesLocked());
+        if (k.hasProfiles()) knxChoices(c, id, "Profil", "c05", Arrays.asList(KnxClimate.PROFILES), k.profile, k.profilesLocked());
+    }
+
+    /** Measured values as large tiles, three per row; a limit state becomes a coloured badge below. */
+    private void knxReadings(LinearLayout c, List<KnxTypes.Reading> readings) {
+        LinearLayout line=null;
+        int count=0;
+        KnxTypes.Reading alarm=null;
+        for (KnxTypes.Reading r:readings) {
+            if (r.key.equals("a05")) {
+                alarm=r;
+                continue;
+            }
+            if (count%3==0) {
+                line=row(this);
+                if (count>0) gap(c, 8);
+                c.addView(line);
+            }
+            String[] value=KnxTypes.pretty(r);
+            LinearLayout tile=column(this);
+            tile.setBackground(outline(BG, dp(this, 18)));
+            tile.setPadding(dp(this, 18), dp(this, 14), dp(this, 18), dp(this, 14));
+            tile.addView(text(this, r.label, 13, MUTED));
+            LinearLayout figure=row(this);
+            figure.setGravity(Gravity.BOTTOM);
+            TextView number=text(this, value[0], 40, r.value==null?MUTED:TEXT);
+            number.setTypeface(android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL));
+            number.setMaxLines(1);
+            figure.addView(number);
+            if (!value[1].isEmpty()) {
+                TextView unit=text(this, value[1], 18, MUTED);
+                unit.setPadding(dp(this, 6), 0, 0, dp(this, 7));
+                figure.addView(unit);
+            }
+            tile.addView(figure);
+            tile.setContentDescription(r.label+": "+value[0]+" "+value[1]);
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0, -2, 1);
+            if (count%3>0) p.leftMargin=dp(this, 10);
+            line.addView(tile, p);
+            count++;
+        }
+        if (line!=null) for (int i=count%3;i>0&&i<3;i++) line.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        int level=KnxTypes.alarmLevel(alarm);
+        if (level>=0) {
+            gap(c, 12);
+            LinearLayout badges=row(this);
+            badges.addView(mediaBadge(level==0?"● Grenzwert normal":level==1?"● Grenzwert überschritten":"● Hoher Alarm",
+                    level==0?GREEN:level==1?AMBER:CalendarModel.color("rose", dark)));
+            c.addView(badges);
+        }
+        gap(c, 4);
+    }
+
+    private void knxChoices(LinearLayout c, String id, String label, String key, List<String[]> choices, String current, boolean locked) {
+        settingsLabel(c, label+(locked?" · vor Ort gesperrt":""));
+        LinearLayout line=row(this);
+        for (String[] choice:choices) {
+            boolean active=choice[0].equals(current);
+            TextView chip=button(this, choice[1], ()->{
+                if (!active&&buttonKnxAllowed(id, key, choice[0])) knx.command(id, key, choice[0]);
+            });
+            chip.setMinHeight(dp(this, 52));
+            chip.setPadding(dp(this, 20), dp(this, 6), dp(this, 20), dp(this, 6));
+            if (active) {
+                chip.setTextColor(CYAN);
+                chip.setBackground(bg(NAV, dp(this, 12)));
+            }
+            chip.setEnabled(active||buttonKnxAllowed(id, key, choice[0]));
+            chip.setAlpha(chip.isEnabled()?1:.4f);
+            chip.setContentDescription(label+": "+choice[1]+(active?", aktiv":""));
+            line.addView(chip);
+        }
+        c.addView(line);
     }
 
     /** Now playing, a large transport row, volume and secondary choices for KNX media objects. */

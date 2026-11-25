@@ -147,6 +147,60 @@ final class KnxTypes {
         return out;
     }
 
+    /** Panel icon for a typed object; ``name`` refines energy meters (PV) and unknown alarm objects. */
+    static String icon(String f, String name) {
+        String n=name==null?"":name.toLowerCase(Locale.GERMAN);
+        if (music(f)) return "music";
+        if (energy(f)) return n.matches(".*(pv|solar|photovolt|wechselrichter).*")?"solar":"energy";
+        if (valueSender(f)) return "play";
+        switch (f) {
+            case "33":
+                return "climate";
+            case "40":
+                return "sun";
+            case "41":
+                return "wind";
+        }
+        return n.matches(".*(alarm|einbruch|sicherheit).*")?"shield":"sensor";
+    }
+
+    /** Grenzwert state: 0 normal, 1 alarm, 2 high alarm; -1 unknown. */
+    static int alarmLevel(Reading r) {
+        if (r==null||!r.key.equals("a05")||r.value==null) return -1;
+        return r.value.equals("Normal")?0:r.value.equals("Alarm")?1:r.value.equals("Hoher Alarm")?2:-1;
+    }
+
+    /** {value, unit} for display: German number format, large Wh/W scaled to kWh/kW, "—" when unknown. */
+    static String[] pretty(Reading r) {
+        if (r.value==null) return new String[]{"—", r.unit};
+        Double n=number(r.value);
+        if (n==null) return new String[]{r.value, r.unit};
+        double v=n;
+        String unit=r.unit;
+        if ((unit.equals("Wh")||unit.equals("W"))&&Math.abs(v)>=10000) {
+            v/=1000;
+            unit="k"+unit;
+        }
+        java.text.DecimalFormat format=new java.text.DecimalFormat(Math.abs(v)>=100?"#,##0":"#,##0.#",
+                java.text.DecimalFormatSymbols.getInstance(Locale.GERMANY));
+        return new String[]{format.format(v), unit};
+    }
+
+    /** Compact tile line: values with units, labels only where a value has no unit, and a raised alarm. */
+    static String summary(List<Reading> readings) {
+        List<String> parts=new ArrayList<>();
+        for (Reading r:readings) {
+            if (r.key.equals("a05")) {
+                if (alarmLevel(r)>0) parts.add(0, r.value);
+                continue;
+            }
+            String[] p=pretty(r);
+            parts.add(p[1].isEmpty()?r.label+" "+p[0]:p[0]+" "+p[1]);
+            if (parts.size()>=3) break;
+        }
+        return String.join(" · ", parts);
+    }
+
     /** Track title, or null for technical source codes such as Sonos "ZPSTR_CONNECT". */
     static String mediaTitle(String raw) {
         if (raw==null) return null;

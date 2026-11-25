@@ -201,6 +201,20 @@ final class NativeCards {
         return "Übersicht";
     }
 
+    /** Loads the player's proxied cover into ``art``; the view stays hidden while there is none. */
+    void artworkInto(ImageView art, String entity) {
+        bind();
+        String path=ha.localPath(HaCommands.attrs(state(entity)).optString("entity_picture"));
+        art.setVisibility(View.GONE);
+        if (!path.startsWith("/api/media_player_proxy/")) return;
+        cache.get(art, "art:"+path, 60000, cb->ha.readImage(path, 320, 320, cb), (result, error)->{
+            if (result instanceof Bitmap) {
+                art.setImageBitmap((Bitmap) result);
+                art.setVisibility(View.VISIBLE);
+            }
+        });
+    }
+
     void artwork(LinearLayout c, String entity) {
         bind();
         String path=ha.localPath(HaCommands.attrs(state(entity)).optString("entity_picture"));

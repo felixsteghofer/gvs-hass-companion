@@ -8,7 +8,10 @@ import android.widget.*;
 import org.json.*;
 import static org.example.dahoam.Widgets.*;
 
-/** Touch-sized playback and quiet-range volume, HA commands only. */
+/**
+ * HA media player detail: now playing and transport on the left, volume and playback options on
+ * the right, so the whole player fits the panel without scrolling. HA commands only.
+ */
 final class MediaControls extends LinearLayout {
     interface Host {
         boolean can(String action, JSONObject data);
@@ -16,60 +19,150 @@ final class MediaControls extends LinearLayout {
         void favorites();
         void interacting(boolean active);
         void refresh();
+        /** Fills ``target`` with the current cover, or leaves it hidden. */
+        void artwork(ImageView target);
+        /** Dialog button for a long choice list (sources, sound modes); adds nothing when unsupported. */
+        void options(LinearLayout target, String label, String service, String key, JSONArray choices, String current);
     }
 
+    static final int VOLUME_STEP=5;
     private final Host host;
     private final JSONObject attrs;
     private final boolean busy;
     MediaControls(Context context, JSONObject state, boolean busy, boolean sonos, Host host) {
         super(context);
-        setOrientation(VERTICAL);
+        setOrientation(HORIZONTAL);
+        setGravity(Gravity.TOP);
         this.host=host;
         this.busy=busy;
         attrs=HaCommands.attrs(state);
-        String artist=attrs.optString("media_artist"), album=attrs.optString("media_album_name");
-        TextView track=text(context, MediaPresentation.title(state), 23, TEXT);
+        String raw=state.optString("state");
+        boolean active=raw.equals("playing")||raw.equals("paused");
+        LinearLayout left=column(context);
+        addView(left, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout now=row(context);
+        now.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout art=new FrameLayout(context);
+        art.setBackground(bg((CYAN&0x00ffffff)|(dark?0x33000000:0x1f000000), dp(context, 18)));
+        art.addView(Icons.view(context, "music", active?CYAN:MUTED, 44, false),
+                new FrameLayout.LayoutParams(dp(context, 44), dp(context, 44), Gravity.CENTER));
+        if (active) {
+            ImageView cover=new ImageView(context);
+            cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            cover.setClipToOutline(true);
+            cover.setBackground(bg(PANEL, dp(context, 18)));
+            cover.setContentDescription("Albumcover");
+            art.addView(cover, new FrameLayout.LayoutParams(-1, -1));
+            host.artwork(cover);
+        }
+        now.addView(art, new LinearLayout.LayoutParams(dp(context, 112), dp(context, 112)));
+        LinearLayout info=column(context);
+        LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(0, -2, 1);
+        ip.leftMargin=dp(context, 18);
+        now.addView(info, ip);
+        TextView track=text(context, MediaPresentation.title(state), 24, TEXT);
+        track.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         track.setMaxLines(2);
         track.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        if (!MediaPresentation.title(state).equals(StateLabels.display(state.optString("state")))) addView(track);
-        if ((state.optString("state").equals("playing")||state.optString("state").equals("paused"))
-                &&(!artist.isEmpty()||!album.isEmpty())) {
-            gap(this, 8);
-            TextView byline=text(context, artist+(artist.isEmpty()||album.isEmpty()?"":" · ")+album, 13, MUTED);
+        info.addView(track);
+        String artist=attrs.optString("media_artist"), album=attrs.optString("media_album_name");
+        if (active&&(!artist.isEmpty()||!album.isEmpty())) {
+            gap(info, 4);
+            TextView byline=text(context, artist+(artist.isEmpty()||album.isEmpty()?"":" · ")+album, 15, MUTED);
             byline.setMaxLines(2);
-            addView(byline);
+            byline.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            info.addView(byline);
         }
-        gap(this, 16);
+        LinearLayout badges=row(context);
+        if (!MediaPresentation.title(state).equals(StateLabels.display(raw)))
+            badges.addView(badge(context, StateLabels.display(raw), raw.equals("playing")?CYAN:MUTED));
+        if (attrs.optBoolean("is_volume_muted")) badges.addView(badge(context, "Stumm", AMBER));
+        if (!attrs.optString("source").isEmpty()) badges.addView(badge(context, attrs.optString("source"), MUTED));
+        if (badges.getChildCount()>0) {
+            gap(info, 10);
+            info.addView(badges);
+        }
+        left.addView(now);
+        gap(left, 22);
         LinearLayout playback=row(context);
-        playback.setGravity(Gravity.CENTER);
-        addIcon(playback, "previous", "Vorheriger Titel", "media_previous_track", false);
-        boolean playing=state.optString("state").equals("playing");
+        playback.setGravity(Gravity.CENTER_VERTICAL);
+        boolean playing=raw.equals("playing");
+        addIcon(playback, "previous", "Vorheriger Titel", "media_previous_track", new JSONObject(), false, false);
         addIcon(playback, playing?"pause":"play", playing?"Wiedergabe pausieren":"Wiedergabe starten", playing?"media_pause":"media_play",
-                true);
-        addIcon(playback, "next", "Nächster Titel", "media_next_track", false);
-        if (sonos) addIcon(playback, "music", "Sonos-Favoriten auswählen", "favorites", false);
-        addView(playback);
-        LinearLayout secondary=row(context);
-        addIcon(secondary, "stop", "Wiedergabe stoppen", "media_stop", false);
-        if (attrs.opt("is_volume_muted") instanceof Boolean) {
-            boolean muted=attrs.optBoolean("is_volume_muted");
-            JSONObject payload=json("is_volume_muted", !muted);
-            if (host.can("volume_mute", payload)) {
-                TextView mute=button(context, muted?"Ton einschalten":"Stummschalten", ()->host.send("volume_mute", payload));
-                mute.setEnabled(!busy);
-                mute.setAlpha(busy?.4f:1);
-                secondary.addView(mute);
+                new JSONObject(), true, false);
+        addIcon(playback, "next", "Nächster Titel", "media_next_track", new JSONObject(), false, false);
+        addIcon(playback, "stop", "Wiedergabe stoppen", "media_stop", new JSONObject(), false, false);
+        boolean shuffle=attrs.optBoolean("shuffle");
+        if (attrs.has("shuffle")) addIcon(playback, "shuffle", shuffle?"Zufallswiedergabe ausschalten":"Zufallswiedergabe einschalten",
+                "shuffle_set", json("shuffle", !shuffle), false, shuffle);
+        left.addView(playback);
+        if (sonos) {
+            gap(left, 16);
+            TextView favorites=button(context, "Sonos-Favoriten", host::favorites);
+            favorites.setMinHeight(dp(context, 56));
+            favorites.setPadding(dp(context, 20), dp(context, 6), dp(context, 20), dp(context, 6));
+            favorites.setContentDescription("Sonos-Favoriten auswählen");
+            favorites.setEnabled(!busy);
+            favorites.setAlpha(busy?.4f:1);
+            left.addView(favorites, new LinearLayout.LayoutParams(-2, -2));
+        }
+        LinearLayout right=column(context);
+        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(dp(context, 400), -2);
+        rp.leftMargin=dp(context, 28);
+        if (host.can("volume_set", json("volume_level", .05))) volume(right);
+        else {
+            LinearLayout steps=row(context);
+            stepButton(steps, "−", "Leiser", "volume_down", new JSONObject(), 0);
+            stepButton(steps, "+", "Lauter", "volume_up", new JSONObject(), 8);
+            mute(steps);
+            if (steps.getChildCount()>0) {
+                right.addView(text(context, "Lautstärke", 13, MUTED));
+                gap(right, 6);
+                right.addView(steps);
             }
         }
-        if (secondary.getChildCount()>0) {
-            gap(this, 8);
-            addView(secondary);
+        JSONObject repeatPayload=json("repeat", "off");
+        if (attrs.has("repeat")&&host.can("repeat_set", repeatPayload)) {
+            settingsLabel(right, "Wiederholen");
+            LinearLayout line=row(context);
+            String[][] modes={{"off", "Aus"}, {"all", "Alle"}, {"one", "Titel"}};
+            for (String[] m:modes) {
+                LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0, -2, 1);
+                if (line.getChildCount()>0) p.leftMargin=dp(context, 8);
+                line.addView(chip(context, m[1], m[0].equals(attrs.optString("repeat")), ()->host.send("repeat_set", json("repeat", m[0]))), p);
+            }
+            right.addView(line);
         }
-        if (host.can("volume_set", json("volume_level", .05))) {
-            gap(this, 18);
-            volume();
-        }
+        host.options(right, "Quelle", "select_source", "source", attrs.optJSONArray("source_list"), attrs.optString("source"));
+        host.options(right, "Klang", "select_sound_mode", "sound_mode", attrs.optJSONArray("sound_mode_list"), attrs.optString("sound_mode"));
+        if (right.getChildCount()>0) addView(right, rp);
+    }
 
+    private TextView badge(Context c, String label, int color) {
+        TextView b=text(c, label, 14, color==MUTED?TEXT:color);
+        b.setPadding(dp(c, 12), dp(c, 5), dp(c, 12), dp(c, 5));
+        b.setBackground(bg((color&0x00ffffff)|0x22000000, dp(c, 14)));
+        b.setMaxLines(1);
+        b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2, -2);
+        p.rightMargin=dp(c, 8);
+        b.setLayoutParams(p);
+        return b;
+    }
+
+    private TextView chip(Context c, String label, boolean active, Runnable action) {
+        TextView chip=button(c, label, ()->{
+            if (!active) action.run();
+        });
+        chip.setMinHeight(dp(c, 52));
+        if (active) {
+            chip.setTextColor(CYAN);
+            chip.setBackground(bg(NAV, dp(c, 12)));
+        }
+        chip.setEnabled(!busy);
+        chip.setAlpha(busy?.4f:1);
+        chip.setContentDescription(label+(active?", aktiv":""));
+        return chip;
     }
 
     private JSONObject json(String key, Object value) {
@@ -82,27 +175,61 @@ final class MediaControls extends LinearLayout {
         return data;
     }
 
-    private void addIcon(LinearLayout row, String kind, String label, String action, boolean main) {
-        if (!action.equals("favorites")&&!host.can(action, new JSONObject())) return;
+    private void addIcon(LinearLayout row, String kind, String label, String action, JSONObject payload, boolean main, boolean on) {
+        if (!host.can(action, payload)) return;
         Context c=getContext();
         FrameLayout touch=new FrameLayout(c);
-        touch.addView(Icons.view(c, kind, main?Color.WHITE:TEXT, main?30:24, false),
-                new FrameLayout.LayoutParams(dp(c, main?30:24), dp(c, main?30:24), Gravity.CENTER));
-        touch.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22009fc7), bg(main?CYAN:NAV, dp(c, 40)), null));
+        touch.addView(Icons.view(c, kind, main?Color.WHITE:on?Color.WHITE:TEXT, main?32:24, false),
+                new FrameLayout.LayoutParams(dp(c, main?32:24), dp(c, main?32:24), Gravity.CENTER));
+        touch.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22009fc7), bg(main||on?CYAN:NAV, dp(c, 44)), null));
         touch.setContentDescription(label);
         touch.setTooltipText(label);
         touch.setEnabled(!busy);
         touch.setAlpha(busy?.4f:1);
-        touch.setOnClickListener(v->{
-            if (action.equals("favorites")) host.favorites();
-            else host.send(action, new JSONObject());
-        });
-        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(dp(c, main?76:60), dp(c, main?76:60));
-        size.leftMargin=size.rightMargin=dp(c, 12);
+        touch.setOnClickListener(v->host.send(action, payload));
+        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(dp(c, main?88:64), dp(c, main?88:64));
+        size.rightMargin=dp(c, 14);
         row.addView(touch, size);
     }
 
-    private void volume() {
+    private void stepButton(LinearLayout row, String symbol, String label, String action, JSONObject payload, int left) {
+        if (!host.can(action, payload)) return;
+        Context c=getContext();
+        TextView b=button(c, symbol, ()->{
+            host.send(action, payload);
+            host.refresh();
+        });
+        b.setContentDescription(label);
+        b.setTextSize(readableSize(24));
+        b.setTextColor(CYAN);
+        b.setBackground(bg(NAV, dp(c, 14)));
+        b.setEnabled(!busy);
+        b.setAlpha(busy?.4f:1);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0, dp(c, 60), 1);
+        p.leftMargin=dp(c, row.getChildCount()==0?0:8);
+        row.addView(b, p);
+    }
+
+    private void mute(LinearLayout row) {
+        if (!(attrs.opt("is_volume_muted") instanceof Boolean)) return;
+        boolean muted=attrs.optBoolean("is_volume_muted");
+        JSONObject payload=json("is_volume_muted", !muted);
+        if (!host.can("volume_mute", payload)) return;
+        Context c=getContext();
+        TextView b=button(c, muted?"Ton an":"Stumm", ()->host.send("volume_mute", payload));
+        b.setContentDescription(muted?"Ton einschalten":"Stummschalten");
+        if (muted) {
+            b.setTextColor(AMBER);
+            b.setBackground(bg((AMBER&0x00ffffff)|0x22000000, dp(c, 14)));
+        }
+        b.setEnabled(!busy);
+        b.setAlpha(busy?.4f:1);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0, dp(c, 60), 1.4f);
+        p.leftMargin=dp(c, row.getChildCount()==0?0:8);
+        row.addView(b, p);
+    }
+
+    private void volume(LinearLayout target) {
         Context c=getContext();
         double reported=attrs.optDouble("volume_level", Double.NaN);
         int pct=MediaVolume.percent(reported);
@@ -110,17 +237,25 @@ final class MediaControls extends LinearLayout {
         LinearLayout top=row(c);
         TextView label=text(c, "Lautstärke", 14, MUTED);
         top.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView value=text(c, known?pct+" %":"Unbekannt", 26, TEXT);
+        TextView value=text(c, known?pct+" %":"Unbekannt", 30, TEXT);
         top.addView(value);
-        addView(top);
-        gap(this, 8);
+        target.addView(top);
         QuietSeek slider=new QuietSeek(c);
         slider.setMax(1000);
         slider.setProgress(known?MediaVolume.position(pct):0);
         slider.setEnabled(known&&!busy);
         slider.setContentDescription("Lautstärke · 0 bis 100 Prozent");
         slider.setPadding(dp(c, 16), 0, dp(c, 16), 0);
-        addView(slider, new LinearLayout.LayoutParams(-1, dp(c, 72)));
+        target.addView(slider, new LinearLayout.LayoutParams(-1, dp(c, 64)));
+        LinearLayout steps=row(c);
+        double level=attrs.optDouble("volume_level", Double.NaN);
+        for (int direction:new int[]{-1, 1}) {
+            double next=MediaVolume.step(level, direction, VOLUME_STEP);
+            if (Double.isFinite(next)) stepButton(steps, direction<0?"−":"+", (direction<0?"Leiser":"Lauter")+" um "+VOLUME_STEP+" Prozent",
+                    "volume_set", json("volume_level", next), 0);
+        }
+        mute(steps);
+        if (steps.getChildCount()>0) target.addView(steps);
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             boolean tracking;
             public void onStartTrackingTouch(SeekBar bar) {

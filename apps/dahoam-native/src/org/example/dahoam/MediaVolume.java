@@ -18,7 +18,12 @@ final class MediaVolume {
     }
 
     static double step(double value, int direction) {
+        return step(value, direction, 1);
+    }
+
+    /** ``amount`` percent quieter or louder, clamped to 0–100; NaN while the level is unknown. */
+    static double step(double value, int direction, int amount) {
         int pct=percent(value);
-        return pct<0?Double.NaN:Math.max(0, Math.min(100, pct+(direction<0?-1:1)))/100.;
+        return pct<0?Double.NaN:Math.max(0, Math.min(100, pct+(direction<0?-amount:amount)))/100.;
     }
 }

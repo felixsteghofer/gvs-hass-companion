@@ -112,7 +112,10 @@ abstract class DeviceCardScreens extends HomeScreens {
             String power=knx.state(uid, "a01");
             raw="1".equals(power)?"on":"0".equals(power)?"off":"unknown";
             status=!knx.live()?"Nicht verbunden":domain.equals("scene")?"Szene":domain.equals("light")?StateLabels.display(raw):domain.equals("cover")?"Beschattung":domain.equals("climate")?"Raumklima":knx.title(uid);
-            tint=domain.equals("light")?AMBER:BLUE;
+            tint=domain.equals("light")?AMBER:domain.equals("climate")||KnxTypes.energy(fun)?GREEN:BLUE;
+            if (KnxTypes.supported(fun)||domain.equals("sensor")) icon=KnxTypes.icon(fun, name);
+            if (domain.equals("climate")&&knx.live()) status=KnxClimate.of(meta, hardwareKnxState(uid)).summary();
+            if (domain.equals("sensor")&&!KnxTypes.supported(fun)&&knx.live()) status=power==null?"Nicht unterstützt":StateLabels.display(raw);
             if (domain.equals("cover")&&knx.live()) status=CoverCommands.status(knxOpening(uid, "a02"), "");
             if (domain.equals("cover")&&CoverCommands.garage(name)) icon="garage";
             if (KnxTypes.supported(fun)&&knx.live()) status=knxSummary(uid);
@@ -182,6 +185,14 @@ abstract class DeviceCardScreens extends HomeScreens {
                 compactKnxAction(tile, object, "down", "Schließen", CoverCommands.key(knx.metadata(object).optString("ofun"), "close"),
                         CoverCommands.value(knx.metadata(object).optString("ofun"), "close"), false);
             } else if (domain.equals("scene")) compactKnxAction(tile, object, "play", "Szene ausführen", "c02", "1", false);
+            else if (domain.equals("climate")&&knx.live()) {
+                KnxClimate k=KnxClimate.of(knx.metadata(object), hardwareKnxState(object));
+                if (k.hasSetpoint()&&Double.isFinite(k.setpoint)) for (int direction:new int[]{-1, 1}) {
+                    double next=k.next(direction);
+                    compactKnxAction(tile, object, direction<0?"minus":"plus", "Solltemperatur "+(direction<0?"senken":"erhöhen"), "c03",
+                            Double.isFinite(next)?KnxClimate.wire(next):"", false);
+                }
+            }
             return tile;
         }
         if (entity.isEmpty()||!card.optString("attribute").isEmpty()||!EntitySync.source(model).equals("ha")) return tile;
@@ -488,8 +499,8 @@ abstract class DeviceCardScreens extends HomeScreens {
                 :(card.optString("attribute").isEmpty()?StateLabels.display(String.valueOf(value)):String.valueOf(value));
         if (!a.optString("unit_of_measurement").isEmpty()) label+=" "+a.optString("unit_of_measurement");
         if (!card.optString("attribute").isEmpty()||domain.equals("climate")&&state==null
-                ||!Arrays.asList("sensor", "binary_sensor", "climate", "cover", "light", "scene", "button", "input_button")
-                .contains(domain)||!control&&Arrays.asList("light", "scene").contains(domain)) c.addView(text(this, label, 22, ha.ready?TEXT:MUTED));
+                ||!Arrays.asList("sensor", "binary_sensor", "climate", "cover", "light", "scene", "button", "input_button", "media_player")
+                .contains(domain)||!control&&domain.equals("media_player")||!control&&Arrays.asList("light", "scene").contains(domain)) c.addView(text(this, label, 22, ha.ready?TEXT:MUTED));
         if (ha.busy(entity)) {
             gap(c, 8);
             c.addView(text(this, "Warte auf gemeldeten Status …", 12, CYAN));
@@ -504,7 +515,7 @@ abstract class DeviceCardScreens extends HomeScreens {
             if (!control&&domain.equals("fan")&&state!=null) DeviceControls.fan(this, c, state, deviceControls(entity));
         }
         if (domain.equals("weather")) nativeCards.weather(c, entity);
-        if (domain.equals("media_player")) nativeCards.artwork(c, entity);
+        if (domain.equals("media_player")&&!control) nativeCards.artwork(c, entity);
         if (hasCardFeature(card, "trend-graph")) nativeCards.trend(c, entity, page.equals("detail"));
         if (control&&domain.equals("cover")&&page.equals("detail")&&state!=null) {
             gap(c, 8);
@@ -782,6 +793,12 @@ abstract class DeviceCardScreens extends HomeScreens {
                 public void refresh() {
                     changed();
                 }
+                public void artwork(ImageView target) {
+                    nativeCards.artworkInto(target, entity);
+                }
+                public void options(LinearLayout target, String label, String service, String key, JSONArray choices, String current) {
+                    haOptions(target, entity, label, service, key, choices, current);
+                }
                 }));
                 break;
             case "vacuum":
@@ -839,15 +856,6 @@ abstract class DeviceCardScreens extends HomeScreens {
 
         if (domain.equals("vacuum")) haOptions(c, entity, "Saugstärke", "set_fan_speed", "fan_speed", a.optJSONArray("fan_speed_list"),
                 a.optString("fan_speed"));
-        if (domain.equals("media_player")&&page.equals("detail")) {
-            haOptions(c, entity, "Quelle", "select_source", "source", a.optJSONArray("source_list"), a.optString("source"));
-            haOptions(c, entity, "Klang", "select_sound_mode", "sound_mode", a.optJSONArray("sound_mode_list"), a.optString("sound_mode"));
-            haOptions(c, entity, "Wiederholen", "repeat_set", "repeat", new JSONArray().put("off").put("all").put("one"),
-                    a.optString("repeat"));
-            JSONObject shuffleData=data("shuffle", !a.optBoolean("shuffle"));
-            if (haCan(entity, "shuffle_set", shuffleData)) c.addView(button(this,
-                    "Zufallswiedergabe · "+(a.optBoolean("shuffle")?"Ein":"Aus"), ()->haSend(entity, "shuffle_set", shuffleData)));
-        }
     }
 
     private void chooseSonosFavorite(String entity) {

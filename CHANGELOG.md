@@ -7,6 +7,19 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- **Media players** (HA): the detail fits on one screen. Now playing with album
+  art, a transport row with shuffle, volume with ±5 % buttons and mute, repeat as
+  Aus/Alle/Titel chips, and source selection beside it.
+- **KNX Heizen/Kühlen**: room temperature, a setpoint stepper on the object's grid
+  (0.5 or 1 °C), and highlighted mode and profile choices. Choices the panel's
+  protection status blocks are shown as locked. The tile shows "29,1 °C · Ziel 22,5
+  · Heizen" with −/+.
+- **KNX sensors**: readings as large value tiles in German number format, with
+  large energy totals in kWh. A limit state appears as a coloured badge. Tiles get
+  type icons (PV, energy, wind, alarm) and a compact summary such as "482 W ·
+  21.958 kWh". Value senders get a primary "Kurz ausführen" button. Unknown object
+  types say so instead of "Status noch nicht gemeldet".
+
 ## 0.1.59 — 2026-11-25
 
 _Panel app 0.1.59._

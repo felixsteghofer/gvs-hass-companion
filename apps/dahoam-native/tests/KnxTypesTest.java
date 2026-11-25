@@ -22,6 +22,22 @@ public final class KnxTypesTest {
     }
 
     static void run() throws Exception {
+        KnxTypes.Reading power=new KnxTypes.Reading("a03", "Leistung", "482.3", "W"), meter=new KnxTypes.Reading("a04", "Energie", "21957966", "Wh");
+        check(String.join(" ", KnxTypes.pretty(power)).equals("482 W")&&String.join(" ", KnxTypes.pretty(meter)).equals("21.958 kWh"),
+                "Energy readings scale and use German grouping");
+        check(String.join(" ", KnxTypes.pretty(new KnxTypes.Reading("a02", "Wind", "2.8", "m/s"))).equals("2,8 m/s")
+                &&KnxTypes.pretty(new KnxTypes.Reading("a02", "Wind", null, "m/s"))[0].equals("—"), "Decimal comma and unknown value");
+        KnxTypes.Reading normal=new KnxTypes.Reading("a05", "Grenzwert", "Normal", ""), alarm=new KnxTypes.Reading("a05", "Grenzwert", "Alarm", "");
+        check(KnxTypes.summary(Arrays.asList(power, meter)).equals("482 W · 21.958 kWh"), "Energy tile summary");
+        check(KnxTypes.summary(Arrays.asList(new KnxTypes.Reading("a02", "Wind", "2.8", "m/s"), normal)).equals("2,8 m/s")
+                &&KnxTypes.summary(Arrays.asList(new KnxTypes.Reading("a02", "Wind", "14", "m/s"), alarm)).equals("Alarm · 14 m/s"),
+                "Normal limit stays quiet, an alarm leads");
+        check(KnxTypes.summary(Arrays.asList(new KnxTypes.Reading("a02", "Luftqualität", "3", ""))).equals("Luftqualität 3"), "Label without unit");
+        check(KnxTypes.alarmLevel(normal)==0&&KnxTypes.alarmLevel(alarm)==1&&KnxTypes.alarmLevel(power)==-1, "Alarm levels");
+        check(KnxTypes.icon("30", "PV Erzeugung").equals("solar")&&KnxTypes.icon("31", "Wärmepumpe").equals("energy")&&KnxTypes.icon("41", "x").equals("wind")
+                &&KnxTypes.icon("46", "Alarm").equals("shield")&&KnxTypes.icon("43", "Gang aus").equals("play")&&KnxTypes.icon("42", "x").equals("sensor"),
+                "Icons by type and name");
+
         ModelTest.check(KnxTypes.mediaTitle("ZPSTR_CONNECT")==null&&KnxTypes.mediaTitle("  ")==null&&KnxTypes.mediaTitle(null)==null
                 &&KnxTypes.mediaTitle("Bohemian Rhapsody").equals("Bohemian Rhapsody")&&KnxTypes.mediaTitle("ABBA").equals("ABBA"),
                 "Technical media titles are hidden");

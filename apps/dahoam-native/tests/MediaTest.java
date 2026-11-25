@@ -29,6 +29,8 @@ final class MediaTest {
                 "Percent range and unavailable feedback");
         check(MediaVolume.step(.02, 1)==.03&&MediaVolume.step(.15, -1)==.14&&MediaVolume.step(0, -1)==0&&MediaVolume.step(1, 1)==1,
                 "One percent volume steps and clamps");
+        check(MediaVolume.step(.16, 1, 5)==.21&&MediaVolume.step(.03, -1, 5)==0&&MediaVolume.step(.98, 1, 5)==1
+                &&Double.isNaN(MediaVolume.step(Double.NaN, 1, 5)), "Five percent volume buttons clamp and need feedback");
         for (int percent=0;percent<=100;percent++) check(MediaVolume.at(MediaVolume.position(percent))==percent,
                 "Slider percent roundtrip");
         check(MediaVolume.position(20)==750&&MediaVolume.position(2)==75&&MediaVolume.position(15)==563, "Quiet range uses most of slider");

@@ -330,6 +330,13 @@ final class Icons extends View {
                 path(12, 3, 20, 6, 19, 15, 12, 22, 5, 15, 4, 6, 12, 3);
                 path(8, 12, 11, 15, 16, 9);
                 break;
+            case "wind":
+                line(3, 8, 14, 8);
+                arc(11, 2, 17, 8, 90, -270);
+                line(3, 16, 18, 16);
+                arc(15, 16, 21, 22, -90, 270);
+                line(3, 12, 10, 12);
+                break;
             case "sun":
                 circle(12, 12, 4);
                 for (int n=0;n<8;n++) {
