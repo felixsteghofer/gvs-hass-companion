@@ -226,6 +226,22 @@ try {
   assert.equal(saved.desired.enabled,true);
   await page.screenshot({path:path.join(output,'doorbell-pending.png')});
   steps.push('Selected the eligible Doorbell trigger and saved a synthetic sound in HA. It is pending delivery to the panel.');
+
+  // Favorites badges: typing an alias must enable Save while the field still has focus, and the alias reaches the panel.
+  await callAdmin({type:'dahoam/page/badges',profile_id:profile,badges:['light.fixture_light']});
+  await page.goto(session.url+'/dahoam/'+profile+'/display');
+  const alias=panel().locator('[data-alias="0"]');
+  await alias.waitFor();
+  await alias.locator('input').fill('Licht');
+  const saveBadges=panel().locator('#save-badges');
+  await waitUntil(()=>saveBadges.evaluate(button=>!button.disabled),'Save enabled while the alias field keeps focus');
+  await saveBadges.click();
+  await waitUntil(async()=>(await callAdmin({type:'dahoam/page/get',profile_id:profile})).badges?.[0]?.name==='Licht','the alias saved');
+  await client.request({type:'unsubscribe_events',subscription:subscription.id});
+  subscription=await client.subscribe(profile,inventory);
+  assert.deepEqual(subscription.state.badges,[{entity_id:'light.fixture_light',name:'Licht'}]);
+  await page.screenshot({path:path.join(output,'badges.png')});
+  steps.push('Typed a badge alias, saved it without leaving the field, and verified the panel profile carries it.');
   assert.deepEqual(errors,[]);
   await writeFile(path.join(output,'summary.json'),JSON.stringify({
     version,result:'passed',steps,scope:'Disposable HA, synthetic ETS/KNX and ADB, simulated non-admin panel WebSocket. No panel sound playback or physical operation.'

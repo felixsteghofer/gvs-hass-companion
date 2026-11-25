@@ -7,6 +7,11 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- **Badge aliases can be saved again.** In 0.1.68 the alias field on the
+  panel page no longer reacted, so Save stayed disabled and the panel kept
+  showing entity names. Typing now enables Save straight away. Only the drag
+  handle moves a row, so selecting text in the alias field doesn't.
+
 ## 0.1.68 — 2026-11-25
 
 _Panel app 0.1.68._

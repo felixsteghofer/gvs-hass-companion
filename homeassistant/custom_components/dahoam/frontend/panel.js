@@ -293,15 +293,33 @@ class DahoamPanel extends HTMLElement {
       const GRIP = "M7,19V17H9V19H7M11,19V17H13V19H11M15,19V17H17V19H15M7,15V13H9V15H7M11,15V13H13V15H11M15,15V13H17V15H15M7,11V9H9V11H7M11,11V9H13V11H11M15,11V9H17V11H15M7,7V5H9V7H7M11,7V5H13V7H11M15,7V5H17V7H15Z",
         DEL = "M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z";
       // One line per badge: drag handle, name, alias, remove. Rows are reordered by dragging.
-      list.innerHTML = rows.length ? rows.map((b, i) => `<li class="badge-line" draggable="${this.savingBadges ? "false" : "true"}" data-index="${i}">
+      list.innerHTML = rows.length ? rows.map((b, i) => `<li class="badge-line" draggable="false" data-index="${i}">
           <ha-svg-icon class="grip" path="${GRIP}" title="Drag to reorder"></ha-svg-icon>
           <span class="badge-name" title="${esc(b.entity_id)}">${esc(label(b.entity_id))}</span>
           <ha-input label="Alias (optional)" data-alias="${i}" maxlength="40"></ha-input>
           <ha-icon-button data-remove="${i}" label="Remove badge" path="${DEL}"></ha-icon-button></li>`).join("")
         : '<li class="muted">No badges yet.</li>';
-      list.querySelectorAll("li[draggable]").forEach((row) => {
+      list.querySelectorAll("[data-alias]").forEach((field) => {
+        const i = +field.dataset.alias;
+        field.value = rows[i].name || ""; field.placeholder = label(rows[i].entity_id); field.disabled = !!this.savingBadges;
+        // Every keystroke updates the draft (and so the Save button) without rebuilding the list under the cursor.
+        field.addEventListener("input", () => {
+          const value = (field.value || "").trim(), next = (this.badgeDraft ?? saved).map((b) => ({...b}));
+          if (value) next[i].name = value; else delete next[i].name;
+          this.badgeDraft = next; this.badgeError = "";
+          list.dataset.view = JSON.stringify([next, !!this.savingBadges]);
+          this.renderBadges();
+        });
+      });
+      // Only the handle starts a drag, so selecting text in the alias field never moves the row.
+      list.querySelectorAll(".grip").forEach((grip) => {
+        const row = grip.closest("li");
+        grip.addEventListener("pointerdown", () => { if (!this.savingBadges) row.draggable = true; });
+        grip.addEventListener("pointerup", () => { row.draggable = false; });
+      });
+      list.querySelectorAll("li[data-index]").forEach((row) => {
         row.addEventListener("dragstart", (event) => { this.badgeDrag = +row.dataset.index; event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", row.dataset.index); row.classList.add("dragging"); });
-        row.addEventListener("dragend", () => { row.classList.remove("dragging"); list.querySelectorAll(".drop").forEach((r) => r.classList.remove("drop")); });
+        row.addEventListener("dragend", () => { row.draggable = false; row.classList.remove("dragging"); list.querySelectorAll(".drop").forEach((r) => r.classList.remove("drop")); });
         row.addEventListener("dragover", (event) => { if (this.badgeDrag === undefined) return; event.preventDefault(); row.classList.add("drop"); });
         row.addEventListener("dragleave", () => row.classList.remove("drop"));
         row.addEventListener("drop", (event) => {
