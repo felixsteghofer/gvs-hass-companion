@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+## 0.1.68 — 2026-11-25
+
+_Panel app 0.1.68._
+
 - **Panel app updates check free storage first.** Before anything on the
   panel changes, the installer removes old installer copies. It then needs
   room for the APK three times over plus Android's reserve. If that isn't
