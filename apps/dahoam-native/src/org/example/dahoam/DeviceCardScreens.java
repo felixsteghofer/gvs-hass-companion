@@ -252,6 +252,11 @@ abstract class DeviceCardScreens extends HomeScreens {
     }
 
     private String haIcon(String entity) {
+        String domain=EntitySync.domain(entity);
+        if (domain.equals("sensor")||domain.equals("binary_sensor")) {
+            String byClass=EntityNames.sensorIcon(HaCommands.attrs(ha.states.get(entity)).optString("device_class"));
+            if (!byClass.isEmpty()) return byClass;
+        }
         String feature=Icons.feature(EntitySync.domain(entity));
         if (!feature.isEmpty()) return feature;
         switch (EntitySync.domain(entity)) {

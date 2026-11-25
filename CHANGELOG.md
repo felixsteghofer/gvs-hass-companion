@@ -7,6 +7,14 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- **Sensors** (HA): the detail shows the last 24 hours right away. Numbers get a
+  large value with its age, Minimum/Durchschnitt/Maximum (time-weighted) and the
+  chart. Binary sensors get a coloured state (open/detected in amber, closed in
+  green), a 24-hour timeline of active periods and a count such as "2× geöffnet ·
+  1 Std 40 Min offen". "seit …" comes from the last real change in the history,
+  because HA resets it on every restart. The header icon follows the device class
+  (window, temperature, smoke, wind …).
+
 ## 0.1.60 — 2026-11-25
 
 _Panel app 0.1.60._

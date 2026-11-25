@@ -123,6 +123,7 @@ public final class ModelTest {
         ShoppingTest.run();
         EventDraftTest.run();
         KnxClimateTest.run();
+        SensorHistoryTest.run();
         System.out.println("Passed location merge/deletion, binding preservation, KNX bounds/protection, entity routing, registry inheritance, HA action and dashboard and CRC checks.");
     }
 }

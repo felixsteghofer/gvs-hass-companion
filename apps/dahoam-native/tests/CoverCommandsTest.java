@@ -23,7 +23,7 @@ final class CoverCommandsTest {
         check(EntityNames.readable("...", "Licht 1.12").equals("Licht 1.12")&&EntityNames.readable(" … ", "x").equals("x")
                 &&EntityNames.readable("Spots Essbereich", "x").equals("Spots Essbereich"), "Placeholder names");
         check(EntityNames.sensorIcon("window").equals("door")&&EntityNames.sensorIcon("power").equals("energy")
-                &&EntityNames.sensorIcon("wind_speed").isEmpty(), "Sensor icons by class");
+                &&EntityNames.sensorIcon("wind_speed").equals("wind")&&EntityNames.sensorIcon("smoke").equals("shield")&&EntityNames.sensorIcon("pressure").isEmpty(), "Sensor icons by class");
         for (String f:Arrays.asList("12", "13", "14")) {
             check(CoverCommands.key(f, "open").equals("c03")&&CoverCommands.value(f, "open").equals("0"),
                     "Open uses direct position endpoint");

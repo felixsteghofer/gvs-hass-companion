@@ -806,27 +806,178 @@ final class NativeCards {
         if (original!=null&&original.has("entities")) entityRows(c, original);
     }
 
+    /**
+     * Sensor detail: the value large with its age, then the last 24 hours. Numbers get a chart
+     * with min/max/mean; binary sensors a timeline of their "on" periods and how often they changed.
+     */
     void sensor(LinearLayout c, String entity) {
-        JSONObject reported=state(entity);
-        c.addView(text(activity, ha.ready?SensorPresentation.value(entity, reported):"Nicht verbunden", 36,
-                SensorPresentation.available(reported)?TEXT:MUTED));
-        note(c, SensorPresentation.updated(reported));
-        if (EntitySync.domain(entity).equals("sensor")
-                &&(entity.equals(sensorHistory)||reported!=null&&Double.isFinite(ChartData.numeric(reported.optString("state"))))) {
-            LinearLayout history=column(activity);
-            TextView show=button(activity,
-                    entity.equals(sensorHistory)?"24-Stunden-Verlauf ausblenden":"24-Stunden-Verlauf anzeigen", ()->{});
-            show.setOnClickListener(v->{
-                boolean open=!entity.equals(sensorHistory);
-                sensorHistory=open?entity:"";
-                show.setText(open?"24-Stunden-Verlauf ausblenden":"24-Stunden-Verlauf anzeigen");
-                history.removeAllViews();
-                if (open) trend(history, entity, true);
-            });
-            gap(c, 12);
-            c.addView(show);
-            c.addView(history);
-            if (entity.equals(sensorHistory)) trend(history, entity, true);
+        bind();
+        JSONObject reported=state(entity), attrs=HaCommands.attrs(reported);
+        boolean binary=EntitySync.domain(entity).equals("binary_sensor"), available=SensorPresentation.available(reported);
+        String raw=reported==null?"":reported.optString("state"), kind=attrs.optString("device_class"),
+                unit=attrs.optString("unit_of_measurement");
+        String value=ha.ready?SensorPresentation.value(entity, reported):"Nicht verbunden";
+        Instant now=Instant.now();
+        if (binary) {
+            boolean on=raw.equals("on"), alert=SensorHistory.alerting(kind);
+            int tone=!available||!ha.ready?MUTED:on?(alert?AMBER:CYAN):(alert?GREEN:MUTED);
+            LinearLayout line=row(activity);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            FrameLayout badge=new FrameLayout(activity);
+            badge.setBackground(bg((tone&0x00ffffff)|0x26000000, dp(activity, 32)));
+            String icon=EntityNames.sensorIcon(kind);
+            badge.addView(Icons.view(activity, icon.isEmpty()?"sensor":icon, tone, 30, false),
+                    new FrameLayout.LayoutParams(dp(activity, 30), dp(activity, 30), Gravity.CENTER));
+            line.addView(badge, new LinearLayout.LayoutParams(dp(activity, 64), dp(activity, 64)));
+            TextView big=text(activity, value, 40, available?TEXT:MUTED);
+            big.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+            LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-2, -2);
+            bp.leftMargin=dp(activity, 18);
+            line.addView(big, bp);
+            c.addView(line);
+            Instant changed=reported==null?null:SensorHistory.instant(reported.optString("last_changed"));
+            gap(c, 6);
+            TextView age=text(activity, changed==null?SensorPresentation.updated(reported)
+                    :SensorHistory.since(changed, now, ZoneId.systemDefault())+" · "+SensorHistory.ago(changed, now), 15, MUTED);
+            c.addView(age);
+            if (available) binaryHistory(c, entity, kind, now, age);
+            return;
+        }
+        LinearLayout figure=row(activity);
+        figure.setGravity(Gravity.BOTTOM);
+        String number=value, suffix="";
+        if (!unit.isEmpty()&&value.endsWith(" "+unit)) {
+            number=value.substring(0, value.length()-unit.length()-1);
+            suffix=unit;
+        }
+        TextView big=text(activity, number, 56, available?TEXT:MUTED);
+        big.setTypeface(android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL));
+        big.setMaxLines(2);
+        figure.addView(big, new LinearLayout.LayoutParams(-2, -2));
+        if (!suffix.isEmpty()) {
+            TextView u=text(activity, suffix, 24, MUTED);
+            u.setPadding(dp(activity, 8), 0, 0, dp(activity, 10));
+            figure.addView(u);
+        }
+        c.addView(figure);
+        Instant updated=reported==null?null:SensorHistory.instant(reported.optString("last_updated"));
+        c.addView(text(activity, updated==null?SensorPresentation.updated(reported):"Aktualisiert "+SensorHistory.ago(updated, now), 14, MUTED));
+        if (EntitySync.domain(entity).equals("sensor")&&available&&Double.isFinite(ChartData.numeric(raw))) numericHistory(c, entity, unit, now);
+    }
+
+    private void numericHistory(LinearLayout c, String entity, String unit, Instant now) {
+        LinearLayout stats=row(activity);
+        gap(c, 14);
+        c.addView(stats);
+        ChartView view=new ChartView(activity, false);
+        gap(c, 8);
+        c.addView(view, new LinearLayout.LayoutParams(-1, dp(activity, 210)));
+        TextView status=text(activity, "Verlauf der letzten 24 Stunden wird geladen …", 12, MUTED);
+        c.addView(status);
+        Instant end=now.truncatedTo(java.time.temporal.ChronoUnit.MINUTES), start=end.minusMillis(SensorHistory.DAY);
+        List<String> ids=Collections.singletonList(entity);
+        String path="/api/history/period/"+Uri.encode(start.toString())+"?end_time="+Uri.encode(end.toString())+"&filter_entity_id="
+                +Uri.encode(entity)+"&minimal_response&no_attributes";
+        cache.get(view, "sensor24:"+entity+":"+(System.currentTimeMillis()/60000), 60000,
+                cb->ha.readJson(path, response->ChartData.history(response, ids), cb), (result, error)->{
+            if (!error.isEmpty()||!(result instanceof ChartData)||!((ChartData) result).hasValues()) {
+                status.setText(error.isEmpty()?"Keine Messwerte in den letzten 24 Stunden":error);
+                return;
+            }
+            ChartData data=(ChartData) result;
+            view.data(data);
+            status.setText("24 Stunden · Berühren zeigt Zeitpunkt und Messwert");
+            SensorHistory.Stats s=SensorHistory.stats(data.series.get(0).points, start.toEpochMilli(), end.toEpochMilli());
+            if (!s.known()) return;
+            String u=unit.isEmpty()?"":" "+unit;
+            stats.addView(stat("Minimum", SensorPresentation.decimal(s.min, 1)+u));
+            stats.addView(stat("Durchschnitt", SensorPresentation.decimal(s.mean, 1)+u));
+            stats.addView(stat("Maximum", SensorPresentation.decimal(s.max, 1)+u));
+        });
+    }
+
+    private View stat(String label, String value) {
+        LinearLayout tile=column(activity);
+        tile.setBackground(outline(BG, dp(activity, 14)));
+        tile.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 10));
+        tile.addView(text(activity, label, 12, MUTED));
+        tile.addView(text(activity, value, 20, TEXT));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0, -2, 1);
+        p.rightMargin=dp(activity, 10);
+        tile.setLayoutParams(p);
+        tile.setContentDescription(label+" 24 Stunden: "+value);
+        return tile;
+    }
+
+    private void binaryHistory(LinearLayout c, String entity, String kind, Instant now, TextView age) {
+        gap(c, 20);
+        c.addView(text(activity, "Letzte 24 Stunden", 13, MUTED));
+        gap(c, 8);
+        long end=now.toEpochMilli(), start=end-SensorHistory.DAY;
+        TimelineView timeline=new TimelineView(activity, SensorHistory.alerting(kind)?AMBER:CYAN);
+        c.addView(timeline, new LinearLayout.LayoutParams(-1, dp(activity, 64)));
+        TextView summary=text(activity, "Verlauf wird geladen …", 17, TEXT);
+        gap(c, 10);
+        c.addView(summary);
+        String path="/api/history/period/"+Uri.encode(Instant.ofEpochMilli(start).toString())+"?end_time="+Uri.encode(Instant.ofEpochMilli(end).toString())
+                +"&filter_entity_id="+Uri.encode(entity)+"&minimal_response&no_attributes";
+        cache.get(timeline, "binary24:"+entity+":"+(end/60000), 60000,
+                cb->ha.readJson(path, response->SensorHistory.binary(response, start, end), cb), (result, error)->{
+            if (!error.isEmpty()||!(result instanceof SensorHistory.Timeline)) {
+                summary.setText(error.isEmpty()?"Verlauf nicht verfügbar":error);
+                summary.setTextColor(MUTED);
+                return;
+            }
+            SensorHistory.Timeline t=(SensorHistory.Timeline) result;
+            timeline.data(t);
+            summary.setText(SensorHistory.summary(t, kind));
+            // HA resets last_changed on restart; the history knows when the state really changed.
+            if (t.lastChange>0) {
+                Instant real=Instant.ofEpochMilli(t.lastChange);
+                age.setText(SensorHistory.since(real, now, ZoneId.systemDefault())+" · "+SensorHistory.ago(real, now));
+            } else if (t.known) age.setText("Seit über 24 Stunden unverändert");
+        });
+    }
+
+    /** 24-hour strip: "on" periods filled, ticks every six hours, labels for −24 h, −12 h and now. */
+    private static final class TimelineView extends View {
+        private final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final int accent;
+        private SensorHistory.Timeline data;
+
+        TimelineView(Context c, int accent) {
+            super(c);
+            this.accent=accent;
+        }
+
+        void data(SensorHistory.Timeline t) {
+            data=t;
+            setContentDescription(t.on.size()+" aktive Zeiträume in 24 Stunden");
+            invalidate();
+        }
+
+        @Override protected void onDraw(android.graphics.Canvas canvas) {
+            float d=getResources().getDisplayMetrics().density, w=getWidth(), top=2*d, bottom=getHeight()-22*d, r=8*d;
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+            paint.setColor(LINE);
+            canvas.drawRoundRect(0, top, w, bottom, r, r, paint);
+            if (data!=null) {
+                paint.setColor(accent);
+                float span=Math.max(1, data.end-data.start);
+                for (SensorHistory.Segment s:data.on) {
+                    float x1=w*(s.start-data.start)/span, x2=Math.max(x1+3*d, w*(s.end-data.start)/span);
+                    canvas.drawRoundRect(x1, top, Math.min(w, x2), bottom, 3*d, 3*d, paint);
+                }
+            }
+            paint.setColor(MUTED);
+            paint.setTextSize(12*d);
+            String[] labels={"vor 24 Std", "vor 18 Std", "vor 12 Std", "vor 6 Std", "jetzt"};
+            for (int i=0;i<labels.length;i++) {
+                float x=w*i/4;
+                paint.setTextAlign(i==0?android.graphics.Paint.Align.LEFT:i==4?android.graphics.Paint.Align.RIGHT:android.graphics.Paint.Align.CENTER);
+                canvas.drawText(labels[i], x, getHeight()-4*d, paint);
+                if (i>0&&i<4) canvas.drawRect(x-d/2, bottom, x+d/2, bottom+4*d, paint);
+            }
         }
     }
 

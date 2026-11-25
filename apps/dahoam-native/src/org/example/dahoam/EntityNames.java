@@ -19,6 +19,9 @@ final class EntityNames {
             case "battery": return "battery";
             case "motion": case "occupancy": case "presence": return "person";
             case "illuminance": return "sun";
+            case "smoke": case "gas": case "carbon_monoxide": case "safety": case "problem": case "tamper": case "moisture": return "shield";
+            case "wind_speed": return "wind";
+            case "power_factor": case "apparent_power": case "reactive_power": return "energy";
             default: return "";
         }
     }
