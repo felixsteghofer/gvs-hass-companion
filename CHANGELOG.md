@@ -7,6 +7,16 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- **Fewer duplicate devices** on the panel. A KNX module object that has no room
+  and no name of its own on the panel, and is not linked to an HA entity, is hidden
+  when a device the panel already shows has the same name, for example a second
+  module channel of the same spots or a KNX copy of a garage door that comes
+  through Home Assistant. Give it a room or a name in the panel settings to show
+  it again.
+- **Geräte** no longer lists entities that Home Assistant hides or marks as
+  diagnostic, matching the room pages. They still appear when you open a single
+  device or the maintenance list, and favourites you picked stay.
+
 ## 0.1.61 — 2026-11-25
 
 _Panel app 0.1.61._

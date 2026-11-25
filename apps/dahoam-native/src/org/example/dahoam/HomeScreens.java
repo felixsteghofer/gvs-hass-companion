@@ -238,8 +238,13 @@ abstract class HomeScreens extends DashboardState {
     List<String> visibleKnxIds() {
         if (renderVisible==null) {
             renderVisible=new ArrayList<>();
-            for (String id:knx.ids()) if (KnxSlots.visible(KnxChannels.display(config, knx.metadata(id), id), config.binding(id),
-                    !mappedOwner(id).isEmpty(), config.data.optBoolean("show_unnamed_knx"))) renderVisible.add(id);
+            Set<String> shown=KnxSlots.shownNames(config);
+            for (String id:knx.ids()) {
+                JSONObject display=KnxChannels.display(config, knx.metadata(id), id), binding=config.binding(id);
+                boolean mapped=!mappedOwner(id).isEmpty();
+                if (KnxSlots.visible(display, binding, mapped, config.data.optBoolean("show_unnamed_knx"))
+                        &&!KnxSlots.shadowed(display, binding, mapped, shown)) renderVisible.add(id);
+            }
         }
         return renderVisible;
     }
@@ -609,8 +614,12 @@ abstract class HomeScreens extends DashboardState {
             if (!favorites||entityModel(id).optBoolean("favorite")) entities.add(id);
         }
         Collections.sort(entities);
+        // Like rooms: HA-hidden and diagnostic entities stay out of the list unless one device or maintenance is shown.
+        boolean technical=!focusDevice.isEmpty()||inventoryDomain.equals("maintenance");
         for (String id:entities) {
             JSONObject model=entityModel(id);
+            if (!favorites&&!technical&&!EntitySync.source(model).equals("knx")
+                    &&(model.optBoolean("registry_hidden")||model.optBoolean("diagnostic"))) continue;
             if (deviceFilter(id)&&(editing||!model.optBoolean("hidden")&&panelLayout().shown(PanelLayout.entity(id)))
                     &&(!model.optBoolean("disabled")&&!model.optBoolean("removed")||EntitySync.source(model).equals("knx"))
                     &&(focusDevice.isEmpty()||focusDevice.equals(model.optString("device_id")))

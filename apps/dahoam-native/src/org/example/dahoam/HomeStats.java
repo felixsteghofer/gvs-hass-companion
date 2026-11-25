@@ -46,9 +46,11 @@ final class HomeStats {
         }
         for (Map.Entry<String, String> entry:temperature.entrySet()) result.status.put(entry.getKey(),
                 entry.getValue()+(humidity.containsKey(entry.getKey())?" · "+humidity.get(entry.getKey()):""));
+        Set<String> shown=knx==null?Collections.emptySet():KnxSlots.shownNames(config);
         if (knx!=null) for (String uid:knx.ids()) {
-            JSONObject metadata=knx.metadata(uid), binding=config.binding(uid);
-            if (!KnxSlots.visible(metadata, binding, mapped.contains(uid), config.data.optBoolean("show_unnamed_knx"))) continue;
+            JSONObject metadata=knx.metadata(uid), binding=config.binding(uid), display=KnxChannels.display(config, metadata, uid);
+            if (!KnxSlots.visible(display, binding, mapped.contains(uid), config.data.optBoolean("show_unnamed_knx"))
+                    ||KnxSlots.shadowed(display, binding, mapped.contains(uid), shown)) continue;
             String key=owners.containsKey(uid)?PanelLayout.entity(owners.get(uid)):PanelLayout.knx(uid);
             if (!layout.shown(key)) continue;
             String room=binding.optString("room"), fun=metadata.optString("ofun"), category=Capabilities.category(fun);
