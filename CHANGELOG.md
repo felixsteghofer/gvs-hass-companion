@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+## 0.1.60 — 2026-11-25
+
+_Panel app 0.1.60._
+
 - **Media players** (HA): the detail fits on one screen. Now playing with album
   art, a transport row with shuffle, volume with ±5 % buttons and mute, repeat as
   Aus/Alle/Titel chips, and source selection beside it.
