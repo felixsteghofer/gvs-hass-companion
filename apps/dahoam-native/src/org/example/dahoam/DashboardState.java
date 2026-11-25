@@ -109,7 +109,9 @@ abstract class DashboardState extends Activity implements Knx.Listener, Ha.Liste
 
     View menuButton;
 
-    final Map<String, TextView> homeRoomLabels=new HashMap<>(), homeSummaryLabels=new HashMap<>();
+    final Map<String, TextView> homeRoomLabels=new HashMap<>(), homeSummaryLabels=new HashMap<>(), homeRoomActivity=new HashMap<>();
+    /** Rooms Home left out as empty when it was last built; a change needs a full render, not a label refresh. */
+    String homeHiddenRooms="";
 
     TextView pageTitle;
 
@@ -303,6 +305,8 @@ abstract class DashboardState extends Activity implements Knx.Listener, Ha.Liste
     abstract void nativeNavigate(String path);
     abstract int deviceColumns();
     abstract LinearLayout compactDeviceCard(JSONObject card);
+    abstract boolean sceneCard(JSONObject card);
+    abstract View sceneRow(List<JSONObject> scenes, String room);
     abstract void cancelRoomLighting();
     abstract void roomLightingSend(JSONObject card, String action, Double value);
     abstract boolean roomLightingSend(JSONObject card, String action, Double value, PressRepeat.Reply reply);

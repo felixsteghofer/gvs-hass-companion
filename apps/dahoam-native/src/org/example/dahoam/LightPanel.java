@@ -19,18 +19,25 @@ final class LightPanel {
      * and both halves stay usable, so the light can always be switched.
      */
     static View power(Context c, Boolean on, boolean enabled, Runnable turnOn, Runnable turnOff) {
+        return power(c, on, enabled, turnOn, turnOff, true);
+    }
+
+    /** ``light`` false: the same switch for sockets, helpers and other on/off devices (power icon, neutral wording). */
+    static View power(Context c, Boolean on, boolean enabled, Runnable turnOn, Runnable turnOff, boolean light) {
         LinearLayout box=row(c);
         box.setPadding(dp(c, 6), dp(c, 6), dp(c, 6), dp(c, 6));
         box.setBackground(outline(PANEL, dp(c, 18)));
-        box.addView(half(c, "Aus", "power", Boolean.FALSE.equals(on), MUTED, enabled, turnOff), new LinearLayout.LayoutParams(0, dp(c, 64), 1));
+        String noun=light?"Licht":"Gerät";
+        box.addView(half(c, "Aus", "power", Boolean.FALSE.equals(on), MUTED, enabled, turnOff, noun), new LinearLayout.LayoutParams(0, dp(c, 64), 1));
         LinearLayout.LayoutParams right=new LinearLayout.LayoutParams(0, dp(c, 64), 1);
         right.leftMargin=dp(c, 6);
-        box.addView(half(c, "Ein", "lamp", Boolean.TRUE.equals(on), AMBER, enabled, turnOn), right);
-        box.setContentDescription(on==null?"Licht, Zustand unbekannt":on?"Licht ist an":"Licht ist aus");
+        box.addView(half(c, "Ein", light?"lamp":"power", Boolean.TRUE.equals(on), light?AMBER:CYAN, enabled, turnOn, noun), right);
+        box.setContentDescription(on==null?noun+", Zustand unbekannt":on?noun+" ist an":noun+" ist aus");
         return box;
     }
 
-    private static View half(Context c, String label, String icon, boolean active, int accent, boolean enabled, Runnable action) {
+    private static View half(Context c, String label, String icon, boolean active, int accent, boolean enabled, Runnable action,
+            String noun) {
         LinearLayout h=row(c);
         h.setGravity(Gravity.CENTER);
         h.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22009fc7),
@@ -41,7 +48,7 @@ final class LightPanel {
         LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-2, -2);
         tp.leftMargin=dp(c, 10);
         h.addView(t, tp);
-        h.setContentDescription(label.equals("Ein")?"Licht einschalten":"Licht ausschalten");
+        h.setContentDescription(noun+(label.equals("Ein")?" einschalten":" ausschalten"));
         h.setEnabled(enabled);
         h.setAlpha(enabled?1:.4f);
         h.setOnClickListener(v->action.run());

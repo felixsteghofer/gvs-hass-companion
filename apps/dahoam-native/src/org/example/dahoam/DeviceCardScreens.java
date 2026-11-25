@@ -251,6 +251,64 @@ abstract class DeviceCardScreens extends HomeScreens {
         return tile;
     }
 
+    /** Scenes (HA or KNX, incl. KNX scenes mapped to HA) run with one tap and have no state: a room shows them as chips. */
+    boolean sceneCard(JSONObject card) {
+        if (card.has("knx_only")) return "44".equals(knx.metadata(card.optString("knx_only")).optString("ofun"));
+        return !card.has("native_type")&&card.optString("attribute").isEmpty()&&EntitySync.domain(card.optString("entity_id")).equals("scene");
+    }
+
+    View sceneRow(List<JSONObject> scenes, String room) {
+        LinearLayout block=column(this);
+        LinearLayout line=null;
+        for (int i=0;i<scenes.size();i++) {
+            if (i%4==0) {
+                line=row(this);
+                if (i>0) gap(block, 8);
+                block.addView(line, new LinearLayout.LayoutParams(-1, -2));
+            }
+            JSONObject card=scenes.get(i);
+            String entity=card.optString("entity_id"), uid=card.has("knx_only")?card.optString("knx_only"):entityModel(entity).optString("knx_uid");
+            boolean local=card.has("knx_only")||EntitySync.source(entityModel(entity)).equals("knx");
+            String name=card.has("knx_only")?config.binding(uid).optString("name", knx.title(uid))
+                    :EntityNames.name(config, entity, ha.states.get(entity), card.optString("name", entity));
+            String label=EntityNames.inRoom(EntityNames.readable(name, "Szene"), room);
+            boolean enabled=local?knx.ids().contains(uid)&&buttonKnxAllowed(uid, "c02", "1"):haCan(entity, "turn_on", new JSONObject())&&!ha.busy(entity);
+            LinearLayout chip=row(this);
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(dp(this, 14), 0, dp(this, 14), 0);
+            chip.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22009fc7),
+                    bg(NAV, dp(this, 14)), null));
+            chip.addView(Icons.view(this, "play", CYAN, 22, false));
+            TextView t=text(this, label, 15, TEXT);
+            t.setMaxLines(2);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-2, -2);
+            tp.leftMargin=dp(this, 10);
+            chip.addView(t, tp);
+            chip.setContentDescription("Szene ausführen: "+label);
+            chip.setEnabled(enabled);
+            chip.setAlpha(enabled?1:.4f);
+            chip.setOnClickListener(v->{
+                if (local) {
+                    if (buttonKnxAllowed(uid, "c02", "1")) knx.command(uid, "c02", "1");
+                } else activateHaAction(entity, "turn_on");
+            });
+            chip.setOnLongClickListener(v->{
+                openDetails(card);
+                return true;
+            });
+            LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(0, dp(this, 64), 1);
+            if (i%4>0) size.leftMargin=dp(this, 10);
+            line.addView(chip, size);
+        }
+        if (line!=null) for (int i=scenes.size()%4;i>0&&i<4;i++) {
+            LinearLayout.LayoutParams filler=new LinearLayout.LayoutParams(0, 1, 1);
+            filler.leftMargin=dp(this, 10);
+            line.addView(new View(this), filler);
+        }
+        return block;
+    }
+
     private String haIcon(String entity) {
         String domain=EntitySync.domain(entity);
         if (domain.equals("sensor")||domain.equals("binary_sensor")) {
@@ -504,8 +562,8 @@ abstract class DeviceCardScreens extends HomeScreens {
                 :(card.optString("attribute").isEmpty()?StateLabels.display(String.valueOf(value)):String.valueOf(value));
         if (!a.optString("unit_of_measurement").isEmpty()) label+=" "+a.optString("unit_of_measurement");
         if (!card.optString("attribute").isEmpty()||domain.equals("climate")&&state==null
-                ||!Arrays.asList("sensor", "binary_sensor", "climate", "cover", "light", "scene", "button", "input_button", "media_player")
-                .contains(domain)||!control&&domain.equals("media_player")||!control&&Arrays.asList("light", "scene").contains(domain)) c.addView(text(this, label, 22, ha.ready?TEXT:MUTED));
+                ||!Arrays.asList("sensor", "binary_sensor", "climate", "cover", "light", "scene", "button", "input_button", "media_player", "switch", "input_boolean")
+                .contains(domain)||!control&&domain.equals("media_player")||!control&&Arrays.asList("light", "scene", "switch", "input_boolean").contains(domain)) c.addView(text(this, label, 22, ha.ready?TEXT:MUTED));
         if (ha.busy(entity)) {
             gap(c, 8);
             c.addView(text(this, "Warte auf gemeldeten Status …", 12, CYAN));
@@ -772,8 +830,10 @@ abstract class DeviceCardScreens extends HomeScreens {
                 break;
             case "switch":
             case "input_boolean":
-                haButton(actions, entity, "Ein", "turn_on");
-                haButton(actions, entity, "Aus", "turn_off");
+                String raw=state.optString("state");
+                c.addView(LightPanel.power(this, raw.equals("on")?Boolean.TRUE:raw.equals("off")?Boolean.FALSE:null,
+                        haCan(entity, "turn_on", new JSONObject())&&!ha.busy(entity), ()->haSend(entity, "turn_on", new JSONObject()),
+                        ()->haSend(entity, "turn_off", new JSONObject()), false));
                 break;
             case "cover":
                 haButton(actions, entity, "Öffnen", "open_cover");

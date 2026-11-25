@@ -25,6 +25,7 @@ MAX_MISSES = 3  # reports that still disagree before HA drops a pending change
 TIMEOUTS = {0: "Never", 30: "30 seconds", 60: "1 minute", 120: "2 minutes", 300: "5 minutes",
             600: "10 minutes", 1800: "30 minutes", 3600: "1 hour"}
 SENSITIVITY = {"low": "Low", "normal": "Normal", "high": "High"}
+UI_SCALES = {100: "100 %", 115: "115 %", 125: "125 % (default)", 140: "140 %"}
 
 # key: (platform, name, icon, spec). spec: switch -> None; number -> (min, max, step, unit);
 # select -> {value: label}.
@@ -33,6 +34,7 @@ SETTINGS = {
     "display.wake_on_approach": ("switch", "Wake on approach", "mdi:motion-sensor", None),
     "display.sensitivity": ("select", "Approach sensitivity", "mdi:signal-distance-variant", SENSITIVITY),
     "appearance.dark_mode": ("switch", "Dark theme", "mdi:theme-light-dark", None),
+    "appearance.ui_scale": ("select", "Control size", "mdi:magnify-plus-outline", UI_SCALES),
     "rotary.reverse": ("switch", "Reverse rotary direction", "mdi:rotate-left", None),
     "rotary.counts_per_step": ("select", "Rotary counts per step", "mdi:knob", {1: "1", 2: "2", 4: "4", 8: "8"}),
     "rotary.step_multiplier": ("select", "Rotary step size", "mdi:knob", {1: "1×", 2: "2×", 5: "5×"}),

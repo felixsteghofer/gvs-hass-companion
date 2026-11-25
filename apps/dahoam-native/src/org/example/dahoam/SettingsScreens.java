@@ -15,9 +15,31 @@ import static org.example.dahoam.Widgets.*;
 /** Settings pages, forms, rooms/floors editing and GVS default-app handling. */
 abstract class SettingsScreens extends HardwareScreens {
     void applyAppTheme() {
+        applyScale();
         Widgets.theme(appearance.dark());
         int style=getResources().getIdentifier(appearance.dark()?"DahoamDark":"DahoamLight", "style", getPackageName());
         if (style!=0) setTheme(style);
+    }
+
+    /**
+     * Draw with a larger density than the panel reports (160 for a ~224 dpi screen), so dp and sp come out at their
+     * intended physical size. Without configChanges every system change recreates the activity, which applies it again.
+     */
+    @SuppressWarnings("deprecation")
+    void applyScale() {
+        android.content.res.Resources resources=getResources();
+        android.content.res.Configuration next=new android.content.res.Configuration(resources.getConfiguration());
+        next.densityDpi=Math.round(android.util.DisplayMetrics.DENSITY_DEVICE_STABLE*appearance.scale()/100f);
+        if (next.densityDpi!=resources.getDisplayMetrics().densityDpi) resources.updateConfiguration(next, resources.getDisplayMetrics());
+    }
+
+    /** Rebuild the shell after a theme or scale change so every view picks up the new tokens and sizes. */
+    void rebuildShell() {
+        applyAppTheme();
+        root=null;
+        navigationItems.clear();
+        activeNav="";
+        render();
     }
 
     private void appearanceSettings() {
@@ -35,13 +57,28 @@ abstract class SettingsScreens extends HardwareScreens {
             if (appearance.dark()==checked) return;
             appearance.dark(checked);
             reportSettingsSoon();
-            applyAppTheme();
-            root=null;
-            navigationItems.clear();
-            activeNav="";
-            render();
+            rebuildShell();
         });
         panel.addView(mode);
+        settingsLabel(panel, "Größe der Bedienelemente");
+        LinearLayout sizes=row(this);
+        for (int scale:PanelSettings.SCALES) {
+            boolean active=appearance.scale()==scale;
+            TextView chip=button(this, scale+" %"+(scale==PanelSettings.DEFAULT_SCALE?" (Standard)":""), ()->{
+                if (appearance.scale()==scale) return;
+                appearance.scale(scale);
+                reportSettingsSoon();
+                rebuildShell();
+            });
+            if (active) {
+                chip.setTextColor(CYAN);
+                chip.setBackground(bg(NAV, dp(this, 12)));
+            }
+            chip.setContentDescription("Größe "+scale+" Prozent"+(active?", aktiv":""));
+            sizes.addView(chip);
+        }
+        panel.addView(sizes);
+        gap(panel, 8);
         gap(panel, 20);
         CheckBox navigation=new CheckBox(this);
         navigation.setText("Navigation dauerhaft anzeigen");
@@ -461,7 +498,7 @@ abstract class SettingsScreens extends HardwareScreens {
         }
         JSONObject values;
         try {
-            values=PanelSettings.snapshot(config, appearance.dark());
+            values=PanelSettings.snapshot(config, appearance.dark(), appearance.scale());
         } catch (JSONException invalid) {
             return;
         }
@@ -481,7 +518,7 @@ abstract class SettingsScreens extends HardwareScreens {
     /** Apply HA's requested values through the same validators and side effects as the settings screens. */
     boolean applyMirroredSettings(JSONObject desired) {
         try {
-            PanelSettings.Change change=PanelSettings.apply(config, appearance.dark(), desired);
+            PanelSettings.Change change=PanelSettings.apply(config, appearance.dark(), appearance.scale(), desired);
             JSONArray applied=new JSONArray();
             for (java.util.Map.Entry<String, JSONObject> entry:change.sections.entrySet()) {
                 String section=entry.getKey();
@@ -495,8 +532,9 @@ abstract class SettingsScreens extends HardwareScreens {
                 if (section.equals("rotary")&&rotary!=null) rotary.cancel();
                 applied.put(section);
             }
-            if (change.dark!=null) {
-                appearance.dark(change.dark);
+            if (change.dark!=null||change.scale!=null) {
+                if (change.dark!=null) appearance.dark(change.dark);
+                if (change.scale!=null) appearance.scale(change.scale);
                 applyAppTheme();
                 root=null;
                 navigationItems.clear();

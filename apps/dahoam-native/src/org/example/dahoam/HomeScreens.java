@@ -36,8 +36,7 @@ abstract class HomeScreens extends DashboardState {
             overview.addView(hello);
             gap(overview, 18);
         }
-        summary(overview, "Beleuchtung", knx.live()||ha.ready?countOn()+" eingeschaltet":"Status unbekannt", "Gemeldete KNX-Zustände",
-                "lamp", AMBER, ()->{
+        summary(overview, "Beleuchtung", lightSummary(), "lamp", AMBER, ()->{
             page="devices";
             if (homeCards().has("active")) openHomeTopic("active");
             else {
@@ -45,23 +44,29 @@ abstract class HomeScreens extends DashboardState {
                 render();
             }
         });
-        summary(overview, "Beschattung", countCategory("Beschattung")+" Geräte", "Rollläden & Jalousien", "blinds", BLUE, ()->{
+        summary(overview, "Beschattung", coverSummary(), "blinds", BLUE, ()->{
             page="devices";
             filter="Beschattung";
             render();
         });
-        summary(overview, "Raumklima", countCategory("Raumklima")+" Geräte", "Heizen & Temperatur", "climate", GREEN, ()->{
+        summary(overview, "Raumklima", climateSummary(), "climate", GREEN, ()->{
             page="devices";
             filter="Raumklima";
             render();
         });
-        if (config.haEntities().length()>0||homeCards().has("energy")) summary(overview, "Energie", "Verbrauch & Erzeugung", "", "energy",
-                GREEN, ()->openHomeTopic("energy"));
+        if (energyRoles()||homeCards().has("energy")) summary(overview, "Energie", energySummary(), "energy", GREEN,
+                ()->openHomeTopic("energy"));
 
         if (editing) for (int i=0;i<overview.getChildCount();i++) if (!(overview.getChildAt(i) instanceof ClockCard)) overview.getChildAt(i)
                 .setOnClickListener(null);
         LinearLayout floors=column(this);
         layout.addView(floors, new LinearLayout.LayoutParams(0, -2, 1));
+        // Floors side by side only while each still fits two readable room tiles; at larger scales they stack.
+        float floorsWidth=getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density
+                -(sidebarVisible?244:0)-52-278;
+        int floorsPerRow=floorsWidth>=2*(2*170+18)?2:1, roomColumns=floorsPerRow==2?2:Math.max(2, Math.min(4, (int) (floorsWidth/170)));
+        boolean statsReady=homeStatsConfig!=null;
+        homeHiddenRooms=hiddenRoomSignature();
         LinearLayout floorRow=null;
         int group=0, shownRooms=0;
         List<JSONObject> ordered=new ArrayList<>();
@@ -74,11 +79,11 @@ abstract class HomeScreens extends DashboardState {
             List<JSONObject> rooms=new ArrayList<>();
             for (int i=0;i<config.rooms().length();i++) {
                 JSONObject r=config.rooms().optJSONObject(i);
-                if (r.optString("floor").equals(fid)
-                        &&(editing||panelLayout().shown(PanelLayout.location(false, r.optString("id"))))) rooms.add(r);
+                if (r.optString("floor").equals(fid)&&(editing||panelLayout().shown(PanelLayout.location(false, r.optString("id")))
+                        &&!(statsReady&&roomEmpty(r.optString("id"))))) rooms.add(r);
             }
             if (rooms.isEmpty()) continue;
-            if (group++%2==0) {
+            if (group++%floorsPerRow==0) {
                 floorRow=row(this);
                 floorRow.setGravity(Gravity.TOP);
                 floors.addView(floorRow, new LinearLayout.LayoutParams(-1, -2));
@@ -101,7 +106,7 @@ abstract class HomeScreens extends DashboardState {
             }
             LinearLayout rr=null;
             for (int i=0;i<rooms.size();i++) {
-                if (i%2==0) {
+                if (i%roomColumns==0) {
                     rr=row(this);
                     fc.addView(rr, new LinearLayout.LayoutParams(-1, -2));
                 }
@@ -131,12 +136,19 @@ abstract class HomeScreens extends DashboardState {
                 gap(c, 12);
                 TextView title=text(this, r.optString("name"), 14, TEXT);
                 title.setGravity(Gravity.CENTER);
+                Widgets.fitLongestWord(title);
                 c.addView(title);
                 gap(c, 7);
                 TextView subtitle=text(this, roomStatus(id), 11, MUTED);
                 homeRoomLabels.put(id, subtitle);
                 subtitle.setGravity(Gravity.CENTER);
                 c.addView(subtitle);
+                TextView activity=text(this, roomActivity(id), 11, AMBER);
+                activity.setGravity(Gravity.CENTER);
+                activity.setPadding(0, dp(this, 4), 0, 0);
+                activity.setVisibility(activity.getText().length()==0?View.GONE:View.VISIBLE);
+                homeRoomActivity.put(id, activity);
+                c.addView(activity);
                 tile.setOnClickListener(v->{
                     if (editing) togglePresentation(key);
                     else {
@@ -149,13 +161,13 @@ abstract class HomeScreens extends DashboardState {
                 });
                 addCard(rr, tile);
             }
-            if (rr!=null) completeRow(rr, 2);
+            if (rr!=null) completeRow(rr, roomColumns);
             LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(0, -2, 1);
             fp.rightMargin=dp(this, 18);
             fp.bottomMargin=dp(this, 24);
             floorRow.addView(fc, fp);
         }
-        if (floorRow!=null) completeRow(floorRow, 2);
+        if (floorRow!=null) completeRow(floorRow, floorsPerRow);
         if (shownRooms==0&&!editing) {
             content.addView(button(this, "Räume bearbeiten", ()->enterLayoutEdit("locations")));
         }
@@ -173,7 +185,7 @@ abstract class HomeScreens extends DashboardState {
         return n;
     }
 
-    private void summary(LinearLayout parent, String title, String value, String caption, String icon, int color, Runnable action) {
+    private void summary(LinearLayout parent, String title, String value, String icon, int color, Runnable action) {
         LinearLayout c=card(this);
         c.setContentDescription("Zuhause: "+title);
         c.setPadding(dp(this, 16), dp(this, 16), dp(this, 16), dp(this, 16));
@@ -199,16 +211,36 @@ abstract class HomeScreens extends DashboardState {
         if (view!=null&&!value.contentEquals(view.getText())) view.setText(value);
     }
 
+    private String hiddenRoomSignature() {
+        if (homeStatsConfig==null) return "";
+        StringBuilder out=new StringBuilder("ready");
+        for (int i=0;i<config.rooms().length();i++) {
+            String id=config.rooms().optJSONObject(i).optString("id");
+            if (roomEmpty(id)) out.append('|').append(id);
+        }
+        return out.toString();
+    }
+
     void refreshHomeLabels() {
+        if (!layoutEditScope.equals("locations")&&!hiddenRoomSignature().equals(homeHiddenRooms)) {
+            render();
+            return;
+        }
         long started=SystemClock.elapsedRealtime();
         renderVisible=null;
         renderOwners=null;
         renderRoomCounts=null;
         renderRoomStatus=null;
         for (Map.Entry<String, TextView> e:homeRoomLabels.entrySet()) setLabel(e.getValue(), roomStatus(e.getKey()));
-        setLabel(homeSummaryLabels.get("lamp"), knx.live()||ha.ready?countOn()+" eingeschaltet":"Status unbekannt");
-        setLabel(homeSummaryLabels.get("blinds"), countCategory("Beschattung")+" Geräte");
-        setLabel(homeSummaryLabels.get("climate"), countCategory("Raumklima")+" Geräte");
+        for (Map.Entry<String, TextView> e:homeRoomActivity.entrySet()) {
+            String value=roomActivity(e.getKey());
+            setLabel(e.getValue(), value);
+            e.getValue().setVisibility(value.isEmpty()?View.GONE:View.VISIBLE);
+        }
+        setLabel(homeSummaryLabels.get("lamp"), lightSummary());
+        setLabel(homeSummaryLabels.get("blinds"), coverSummary());
+        setLabel(homeSummaryLabels.get("climate"), climateSummary());
+        setLabel(homeSummaryLabels.get("energy"), energySummary());
         setLabel(badge, (knx.mock?(knx.live()?"KNX · SIMULATION · online":"KNX · SIMULATION · offline")
                 :(knx.live()?"● KNX verbunden":"○ KNX offline"))+(knx.interactionTest?" · Testmodus":"")+(ha.ready
                 ?(ha.mock?"   HA · SIMULATION":"   HA live"):"   HA offline"));
@@ -219,7 +251,68 @@ abstract class HomeScreens extends DashboardState {
 
     private String roomStatus(String rid) {
         requestHomeStats();
-        return homeStats.status.containsKey(rid)?homeStats.status.get(rid):homeStats.rooms.getOrDefault(rid, 0)+" Geräte";
+        int devices=homeStats.rooms.getOrDefault(rid, 0);
+        if (homeStatsConfig==null&&!homeStats.status.containsKey(rid)) return "…";
+        return homeStats.status.containsKey(rid)?homeStats.status.get(rid):devices+(devices==1?" Gerät":" Geräte");
+    }
+
+    /** What is going on in a room right now: lights on and open windows or doors; empty when all is quiet. */
+    private String roomActivity(String rid) {
+        int lights=homeStats.lightsOn.getOrDefault(rid, 0), open=homeStats.openings.getOrDefault(rid, 0);
+        List<String> parts=new ArrayList<>();
+        if (lights>0) parts.add(lights==1?"1 Licht an":lights+" Lichter an");
+        if (open>0) parts.add(open==1?"1 offen":open+" offen");
+        return String.join(" · ", parts);
+    }
+
+    /** No device, card or panel card would be shown in this room (hidden only once the counts are known). */
+    private boolean roomEmpty(String rid) {
+        return homeStats.rooms.getOrDefault(rid, 0)==0&&homeCards().in("room:"+rid).isEmpty()
+                &&RoomLighting.in(config, rid, false).isEmpty()&&!PanelCards.room(config, rid);
+    }
+
+    private String lightSummary() {
+        if (!knx.live()&&!ha.ready) return "Status unbekannt";
+        if (homeStatsConfig==null) return "…";
+        int on=countOn();
+        return on==0?"Alle aus":on==1?"1 eingeschaltet":on+" eingeschaltet";
+    }
+
+    private String coverSummary() {
+        requestHomeStats();
+        if (homeStatsConfig==null) return "…";
+        if (homeStats.coversKnown==0) return homeStats.covers==1?"1 Gerät":homeStats.covers+" Geräte";
+        return homeStats.coversOpen==0?"Alle geschlossen":homeStats.coversOpen+" offen · "+(homeStats.coversKnown-homeStats.coversOpen)+" zu";
+    }
+
+    private String climateSummary() {
+        requestHomeStats();
+        if (homeStatsConfig==null) return "…";
+        double average=homeStats.averageTemperature();
+        if (!Double.isFinite(average)) return homeStats.climate==1?"1 Gerät":homeStats.climate+" Geräte";
+        String value="Ø "+SensorPresentation.decimal(average, 1)+" °C";
+        return homeStats.heating==0?value:value+" · "+homeStats.heating+(homeStats.heating==1?" heizt":" heizen");
+    }
+
+    private boolean energyRoles() {
+        EnergyPrefs prefs=new EnergyPrefs(config.data.optJSONObject("energy"));
+        for (String role:EnergyPrefs.ROLES) if (!prefs.entity(role).isEmpty()) return true;
+        return false;
+    }
+
+    /** The first assigned power role with a reading: solar, then grid import, then house consumption. */
+    private String energySummary() {
+        EnergyPrefs prefs=new EnergyPrefs(config.data.optJSONObject("energy"));
+        String[][] roles={{"solar", "PV"}, {"grid_import", "Netz"}, {"home", "Haus"}};
+        if (ha.ready) for (String[] role:roles) {
+            String id=prefs.entity(role[0]);
+            JSONObject state=id.isEmpty()?null:ha.states.get(id);
+            if (state!=null&&SensorPresentation.available(state)&&EnergyPrefs.power(state)) {
+                displayedHaEntities.add(id);
+                return role[1]+" "+EnergyPrefs.reading(id, state);
+            }
+        }
+        return "Verbrauch & Erzeugung";
     }
 
     String mappedOwner(String uid) {
@@ -435,6 +528,26 @@ abstract class HomeScreens extends DashboardState {
             int index=sections.indexOf(category);
             return index<0?sections.size():index;
         }));
+        if (!editing) {
+            // Scenes have no state worth a tile: one row of chips above the devices, in the room's saved order.
+            List<String> keys=new ArrayList<>();
+            for (JSONObject card:cards) keys.add(panelKey(card));
+            List<String> order=panelLayout().order(room, new ArrayList<>(new LinkedHashSet<>(keys)));
+            List<JSONObject> scenes=new ArrayList<>();
+            for (Iterator<JSONObject> it=cards.iterator();it.hasNext();) {
+                JSONObject card=it.next();
+                if (sceneCard(card)) {
+                    scenes.add(card);
+                    it.remove();
+                }
+            }
+            if (!scenes.isEmpty()) {
+                scenes.sort(Comparator.comparingInt(card->order.indexOf(panelKey(card))));
+                content.addView(sceneRow(scenes, config.roomName(room)));
+                gap(content, 16);
+                if (cards.isEmpty()) return;
+            }
+        }
         renderOrderedDevices(cards, room);
     }
 
@@ -530,7 +643,7 @@ abstract class HomeScreens extends DashboardState {
             if (horizontal) {
                 float available=getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics()
                         .density-(sidebarVisible?244:0)-52;
-                int height=Math.max(dp(this, 240), (Math.max(scrollView.getHeight(), dp(this, 520))-dp(this, 24))/2);
+                int height=Math.max(dp(this, 200), (Math.max(scrollView.getHeight(), dp(this, 424))-dp(this, 24))/2);
                 LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(dp(this, (available-columns*16)/columns), height);
                 if (tile instanceof ClockCard) {
                     tile.measure(View.MeasureSpec.makeMeasureSpec(size.width, View.MeasureSpec.EXACTLY),
@@ -1218,8 +1331,8 @@ abstract class HomeScreens extends DashboardState {
         if (displayedHaEntities.contains(id)||conditionEntities.contains(id)) return true;
         if (page.equals("home")) {
             String domain=EntitySync.domain(id);
-            if (domain.equals("light")) return true;
-            return !entityModel(id).optString("room").isEmpty()&&(domain.equals("sensor")||domain.equals("climate"));
+            if (domain.equals("light")||domain.equals("cover")||domain.equals("climate")) return true;
+            return !entityModel(id).optString("room").isEmpty()&&(domain.equals("sensor")||domain.equals("binary_sensor"));
         }
         return page.equals("settings")&&settingsTab.equals("ha")&&ha.states.size()!=displayedStateCount;
     }

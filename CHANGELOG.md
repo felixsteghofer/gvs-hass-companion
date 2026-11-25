@@ -16,6 +16,24 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 - **Geräte** no longer lists entities that Home Assistant hides or marks as
   diagnostic, matching the room pages. They still appear when you open a single
   device or the maintenance list, and favourites you picked stay.
+- **Larger controls**: the S7 screen has about 224 dpi but reports 160, so
+  everything was drawn about 30 % too small. The panel now draws at 125 % by
+  default. Choose 100, 115, 125 or 140 % under **Einstellungen → Darstellung →
+  Größe der Bedienelemente**, or with the new **Control size** entity in Home
+  Assistant. At larger sizes floors on Home are stacked, and long room names
+  shrink to fit instead of breaking mid-word.
+- **Rooms show scenes as one row of buttons** above the devices, named without
+  the room ("Licht an" instead of "KNX Wohnzimmer Licht an"). Hold a scene
+  button for its details. In edit mode scenes stay tiles, so they can still be
+  ordered and hidden.
+- **Switches and toggle helpers** use the large Aus | Ein control in their
+  detail view, like lights.
+- **Home** shows what is going on: Beschattung "3 offen · 16 zu" or "Alle
+  geschlossen", Raumklima "Ø 21,8 °C · 2 heizen", Energie the current solar,
+  grid or house power when power sensors are assigned. Room tiles add "2 Lichter
+  an" and open windows or doors, temperatures use a decimal comma, and rooms
+  with nothing to show are hidden. Energie only appears with assigned power
+  sensors or energy cards.
 
 ## 0.1.61 — 2026-11-25
 

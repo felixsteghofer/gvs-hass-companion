@@ -902,6 +902,7 @@ public final class MainActivity extends SettingsScreens {
         displayedHaEntities.clear();
         conditionEntities.clear();
         homeRoomLabels.clear();
+        homeRoomActivity.clear();
         homeSummaryLabels.clear();
         if (root==null) createShell();
         String title=page.equals("home")?"Zuhause":page.equals("room")?config.roomName(room):page.equals("detail")?(detailCard!=null
@@ -994,13 +995,17 @@ public final class MainActivity extends SettingsScreens {
         root=row(this);
         root.setBackgroundColor(BG);
         sidebar=column(this);
-        sidebar.setPadding(dp(this, 18), dp(this, 24), dp(this, 18), dp(this, 16));
+        sidebar.setPadding(dp(this, 18), dp(this, 16), dp(this, 18), dp(this, 12));
         sidebar.setBackgroundColor(PANEL);
         root.addView(sidebar, new LinearLayout.LayoutParams(dp(this, 244), -1));
         TextView brand=text(this, Brand.NAME.replace(" Companion", "\nCompanion"), 22, TEXT);
         brand.setContentDescription(Brand.NAME);
-        sidebar.addView(brand);
-        gap(sidebar, 24);
+        // At larger control sizes the screen is too short for the name and all entries; the entries win.
+        float heightDp=getResources().getDisplayMetrics().heightPixels/getResources().getDisplayMetrics().density;
+        if (heightDp>=560) {
+            sidebar.addView(brand);
+            gap(sidebar, 20);
+        }
         nav("⌂  Zuhause", "home");
         nav("☷  Geräte", "devices");
         nav("☆  Favoriten", "favorites");
@@ -1135,8 +1140,8 @@ public final class MainActivity extends SettingsScreens {
             if (id.equals("gvs")) gvs();
             else go(id);
         });
-        sidebar.addView(item, new LinearLayout.LayoutParams(-1, dp(this, 64)));
-        gap(sidebar, 6);
+        sidebar.addView(item, new LinearLayout.LayoutParams(-1, dp(this, 56)));
+        gap(sidebar, 4);
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {

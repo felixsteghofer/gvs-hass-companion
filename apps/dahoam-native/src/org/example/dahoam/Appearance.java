@@ -25,4 +25,14 @@ final class Appearance {
     void dark(boolean value) {
         prefs.edit().putBoolean("dark_mode", value).apply();
     }
+
+    /** Layout scale in percent; see {@link PanelSettings#SCALES}. */
+    int scale() {
+        int value=prefs.getInt("ui_scale", PanelSettings.DEFAULT_SCALE);
+        return PanelSettings.validScale(value)?value:PanelSettings.DEFAULT_SCALE;
+    }
+
+    void scale(int value) {
+        if (PanelSettings.validScale(value)) prefs.edit().putInt("ui_scale", value).apply();
+    }
 }

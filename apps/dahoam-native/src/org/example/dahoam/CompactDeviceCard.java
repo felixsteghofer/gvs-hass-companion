@@ -18,10 +18,10 @@ final class CompactDeviceCard extends LinearLayout {
         super(c);
         this.spacious=spacious;
         setOrientation(VERTICAL);
-        int padding=dp(c, spacious?18:12);
+        int padding=dp(c, spacious?14:12);
         setPadding(padding, padding, padding, padding);
         setBackground(outline(PANEL, dp(c, 16)));
-        setMinimumHeight(dp(c, spacious?240:160));
+        setMinimumHeight(dp(c, spacious?200:160));
         setOnClickListener(v->details.run());
         header=row(c);
         header.addView(Icons.view(c, icon, tint, spacious?38:26, false),
@@ -35,13 +35,13 @@ final class CompactDeviceCard extends LinearLayout {
         editSlot=new FrameLayout(c);
         if (spacious) editSlot.setVisibility(GONE);
         header.addView(editSlot, new LinearLayout.LayoutParams(dp(c, 48), dp(c, 48)));
-        addView(header, new LinearLayout.LayoutParams(-1, dp(c, spacious?68:48)));
+        addView(header, new LinearLayout.LayoutParams(-1, dp(c, spacious?56:48)));
         gap(this, spacious?8:4);
         value=text(c, status, spacious?17:14, MUTED);
         value.setMaxLines(spacious?2:1);
         value.setEllipsize(TextUtils.TruncateAt.END);
         value.setGravity(Gravity.CENTER_VERTICAL);
-        addView(value, new LinearLayout.LayoutParams(-1, dp(c, spacious?52:28)));
+        addView(value, new LinearLayout.LayoutParams(-1, dp(c, spacious?48:28)));
         gap(this, 8);
         if (spacious) addView(new View(c), new LinearLayout.LayoutParams(1, 0, 1));
         actions=row(c);

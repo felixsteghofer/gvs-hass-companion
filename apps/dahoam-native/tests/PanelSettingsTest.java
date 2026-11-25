@@ -35,5 +35,12 @@ final class PanelSettingsTest {
                 "Other fields of a section are kept");
         check(PanelSettings.apply(config, true, new JSONObject().put("appearance.dark_mode", true)).empty(), "Same theme is no change");
         check(PanelSettings.apply(config, false, null).empty(), "Nothing requested, nothing changed");
+        check(PanelSettings.snapshot(config, false, 140).getInt("appearance.ui_scale")==140
+                &&PanelSettings.snapshot(config, false).getInt("appearance.ui_scale")==PanelSettings.DEFAULT_SCALE, "Scale is reported");
+        PanelSettings.Change scale=PanelSettings.apply(config, false, 125, new JSONObject().put("appearance.ui_scale", 140.0));
+        check(scale.scale==140&&scale.sections.isEmpty()&&!scale.empty(), "A listed scale is applied");
+        check(PanelSettings.apply(config, false, 125, new JSONObject().put("appearance.ui_scale", 125)).empty(), "Same scale is no change");
+        PanelSettings.Change odd=PanelSettings.apply(config, false, 125, new JSONObject().put("appearance.ui_scale", 130));
+        check(odd.scale==null&&odd.rejected.contains("appearance.ui_scale"), "Unlisted scales are rejected");
     }
 }

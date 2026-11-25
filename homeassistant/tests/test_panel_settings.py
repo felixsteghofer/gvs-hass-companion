@@ -16,7 +16,7 @@ from custom_components.dahoam.switch import SettingSwitch
 from test_runtime import Connection
 
 REPORT = {"display.timeout_seconds": 0, "display.wake_on_approach": True, "display.sensitivity": "normal",
-          "appearance.dark_mode": False, "rotary.reverse": False, "rotary.counts_per_step": 1, "rotary.step_multiplier": 1,
+          "appearance.dark_mode": False, "appearance.ui_scale": 125, "rotary.reverse": False, "rotary.counts_per_step": 1, "rotary.step_multiplier": 1,
           "lighting.indicators": False, "lighting.ambient": False, "lighting.follow_state": True, "lighting.night": True,
           "lighting.brightness": 20, "lighting.night_brightness": 5, "lighting.standby_brightness": 2,
           "lighting.night_start": 22, "lighting.night_end": 7}
@@ -34,7 +34,8 @@ def test_the_mirrored_keys_match_the_panel_app():
     ("display.timeout_seconds", True, False), ("display.sensitivity", "high", True), ("display.sensitivity", "max", False),
     ("rotary.counts_per_step", 4, True), ("rotary.counts_per_step", 3, False), ("lighting.brightness", 100, True),
     ("lighting.brightness", 101, False), ("lighting.brightness", 20.5, False), ("lighting.night_end", 23, True),
-    ("appearance.dark_mode", 1, False), ("unknown.key", 1, False)])
+    ("appearance.dark_mode", 1, False), ("appearance.ui_scale", 140, True), ("appearance.ui_scale", 130, False),
+    ("unknown.key", 1, False)])
 def test_values_are_validated_per_key(key, value, ok):
     assert valid(key, value) is ok
 

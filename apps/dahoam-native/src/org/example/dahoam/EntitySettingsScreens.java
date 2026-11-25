@@ -66,7 +66,7 @@ abstract class EntitySettingsScreens extends DeviceCardScreens {
         favoritesWidth=width;
         favoritesHeight=height;
         int columns=width/getResources().getDisplayMetrics().density>=1040?4:3, gap=dp(this, 16), tileWidth=(width-columns*gap)/columns,
-                tileHeight=Math.max(dp(this, 240), (height-gap-dp(this, 8))/2);
+                tileHeight=Math.max(dp(this, 200), (height-gap-dp(this, 8))/2);
         LinearLayout strip=(LinearLayout) favoritesScroll.getChildAt(0);
         for (int c=0;c<strip.getChildCount();c++) {
             LinearLayout column=(LinearLayout) strip.getChildAt(c);

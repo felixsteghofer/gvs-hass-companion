@@ -20,11 +20,21 @@ final class PanelSettings {
         }
     }
 
+    /** Layout scale in percent. The S7 is about 224 dpi but reports 160, so at 100 % every dp is ~30 % too small. */
+    static final int[] SCALES={100, 115, 125, 140};
+    static final int DEFAULT_SCALE=125;
+
+    static boolean validScale(int value) {
+        for (int s:SCALES) if (s==value) return true;
+        return false;
+    }
+
     static final List<Key> KEYS=Arrays.asList(
             new Key("display.timeout_seconds", "display", "timeout_seconds", "int", 0),
             new Key("display.wake_on_approach", "display", "wake_on_approach", "bool", true),
             new Key("display.sensitivity", "display", "sensitivity", "string", "normal"),
             new Key("appearance.dark_mode", "appearance", "dark_mode", "bool", false),
+            new Key("appearance.ui_scale", "appearance", "ui_scale", "int", DEFAULT_SCALE),
             new Key("rotary.reverse", "rotary", "reverse", "bool", false),
             new Key("rotary.counts_per_step", "rotary", "counts_per_step", "int", 1),
             new Key("rotary.step_multiplier", "rotary", "step_multiplier", "int", 1),
@@ -45,10 +55,14 @@ final class PanelSettings {
 
     /** Current values, with each section's own defaults for unset fields. */
     static JSONObject snapshot(Config config, boolean dark) throws JSONException {
+        return snapshot(config, dark, DEFAULT_SCALE);
+    }
+
+    static JSONObject snapshot(Config config, boolean dark, int scale) throws JSONException {
         JSONObject out=new JSONObject();
         for (Key k:KEYS) {
             if (k.section.equals("appearance")) {
-                out.put(k.id, dark);
+                out.put(k.id, k.field.equals("dark_mode")?(Object) dark:(Object) scale);
                 continue;
             }
             JSONObject section=config.data.optJSONObject(k.section);
@@ -62,9 +76,10 @@ final class PanelSettings {
     static final class Change {
         final Map<String, JSONObject> sections=new LinkedHashMap<>();
         Boolean dark;
+        Integer scale;
         final List<String> rejected=new ArrayList<>();
         boolean empty() {
-            return sections.isEmpty()&&dark==null;
+            return sections.isEmpty()&&dark==null&&scale==null;
         }
     }
 
@@ -74,6 +89,10 @@ final class PanelSettings {
      * whole keeps its current value. Unchanged values produce no change.
      */
     static Change apply(Config config, boolean dark, JSONObject desired) throws JSONException {
+        return apply(config, dark, DEFAULT_SCALE, desired);
+    }
+
+    static Change apply(Config config, boolean dark, int scale, JSONObject desired) throws JSONException {
         Change change=new Change();
         if (desired==null) return change;
         Map<String, JSONObject> drafts=new LinkedHashMap<>();
@@ -87,8 +106,14 @@ final class PanelSettings {
                 change.rejected.add(id);
                 continue;
             }
-            if (k.section.equals("appearance")) {
+            if (k.field.equals("dark_mode")) {
                 if ((Boolean) value!=dark) change.dark=(Boolean) value;
+                continue;
+            }
+            if (k.field.equals("ui_scale")) {
+                int requested=((Number) value).intValue();
+                if (!validScale(requested)) change.rejected.add(id);
+                else if (requested!=scale) change.scale=requested;
                 continue;
             }
             JSONObject draft=drafts.get(k.section);

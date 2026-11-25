@@ -71,6 +71,26 @@ final class Widgets {
         return t;
     }
 
+    /**
+     * Shrink the text just enough that its longest word fits on one line, so names like "Hauswirtschaftsraum" are not
+     * broken mid-word (the panel has no German hyphenation data). Never below 60 % of the original size.
+     */
+    static void fitLongestWord(TextView view) {
+        float original=view.getTextSize();
+        view.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob)->{
+            View parent=(View) view.getParent();
+            int available=(parent==null?r-l:parent.getWidth()-parent.getPaddingLeft()-parent.getPaddingRight())-view.getPaddingLeft()
+                    -view.getPaddingRight();
+            if (available<=0) return;
+            android.text.TextPaint paint=new android.text.TextPaint(view.getPaint());
+            paint.setTextSize(original);
+            float widest=0;
+            for (String word:view.getText().toString().split("\\s+")) widest=Math.max(widest, paint.measureText(word));
+            float size=widest>available?Math.max(original*.6f, original*available*.94f/widest):original;
+            if (Math.abs(view.getTextSize()-size)>.5f) view.post(()->view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size));
+        });
+    }
+
     static TextView button(Context c, String s, Runnable r) {
         TextView b=text(c, s, 14, TEXT);
         b.setGravity(Gravity.CENTER);

@@ -4,9 +4,39 @@ import java.util.*;
 
 /** Home aggregates built off the UI thread; publishing the result requires no registry scan. */
 final class HomeStats {
-    final Map<String, Integer> rooms=new HashMap<>();
+    private static final List<String> OPENINGS=Arrays.asList("window", "door", "opening", "garage_door");
+    final Map<String, Integer> rooms=new HashMap<>(), lightsOn=new HashMap<>(), openings=new HashMap<>();
     final Map<String, String> status=new HashMap<>();
-    int on, covers, climate;
+    /** Lights on; covers and climate devices; covers reporting open/closed and those open; climate readings. */
+    int on, covers, climate, coversKnown, coversOpen, heating, temperatures;
+    double temperatureSum;
+
+    double averageTemperature() {
+        return temperatures==0?Double.NaN:temperatureSum/temperatures;
+    }
+
+    private static void add(Map<String, Integer> map, String room) {
+        map.put(room, map.getOrDefault(room, 0)+1);
+    }
+
+    private static double number(Object value) {
+        try {
+            return Double.parseDouble(String.valueOf(value));
+        } catch (Exception invalid) {
+            return Double.NaN;
+        }
+    }
+
+    private void cover(double opening, String state) {
+        if (Double.isFinite(opening)) {
+            coversKnown++;
+            if (opening>0.5) coversOpen++;
+        } else if (Arrays.asList("open", "opening", "closing").contains(state)) {
+            coversKnown++;
+            coversOpen++;
+        } else if (state.equals("closed")) coversKnown++;
+    }
+
     static HomeStats build(Config config, Map<String, JSONObject> states, Knx knx) throws Exception {
         HomeStats result=new HomeStats();
         PanelLayout layout=new PanelLayout(config.data.optJSONObject("panel_layout"));
@@ -22,10 +52,25 @@ final class HomeStats {
                 owners.put(uid, id);
             }
             if (uid.isEmpty()&&layout.shown(PanelLayout.entity(id))) {
+                JSONObject state=states.get(id), a=HaCommands.attrs(state);
+                String raw=state==null?"":state.optString("state");
                 if (HomeLayout.eligible(model)) {
-                    result.rooms.put(room, result.rooms.getOrDefault(room, 0)+1);
-                    JSONObject state=states.get(id);
-                    if (domain.equals("light")&&state!=null&&state.optString("state").equals("on")) result.on++;
+                    add(result.rooms, room);
+                    if (domain.equals("light")&&raw.equals("on")) {
+                        result.on++;
+                        add(result.lightsOn, room);
+                    }
+                    if (domain.equals("binary_sensor")&&raw.equals("on")&&OPENINGS.contains(a.optString("device_class"))) add(result.openings,
+                            room);
+                    if (domain.equals("cover")) result.cover(a.optDouble("current_position", Double.NaN), raw);
+                    if (domain.equals("climate")&&SensorPresentation.available(state)) {
+                        double now=a.optDouble("current_temperature", Double.NaN);
+                        if (Double.isFinite(now)) {
+                            result.temperatureSum+=now;
+                            result.temperatures++;
+                        }
+                        if (a.optString("hvac_action").equals("heating")) result.heating++;
+                    }
                 }
                 if (!model.optBoolean("disabled")&&!model.optBoolean("removed")) {
                     if (domain.equals("cover")) result.covers++;
@@ -39,10 +84,11 @@ final class HomeStats {
             String room=model==null?"":model.optString("room");
             JSONObject state=item.getValue(), a=HaCommands.attrs(state);
             if (EntitySync.domain(id).equals("climate")&&a.has("current_temperature")) temperature.put(room,
-                    a.optString("current_temperature")+" °C");
-            else if (!temperature.containsKey(room)&&a.optString("device_class").equals("temperature")) temperature.put(room,
-                    state.optString("state")+" "+a.optString("unit_of_measurement", "°C"));
-            if (a.optString("device_class").equals("humidity")) humidity.put(room, state.optString("state")+" %");
+                    SensorPresentation.decimal(a.optDouble("current_temperature", Double.NaN), 1)+" °C");
+            else if (!temperature.containsKey(room)&&a.optString("device_class").equals("temperature")&&Double.isFinite(number(state.opt("state"))))
+                temperature.put(room, SensorPresentation.decimal(number(state.opt("state")), 1)+" "+a.optString("unit_of_measurement", "°C"));
+            if (a.optString("device_class").equals("humidity")&&Double.isFinite(number(state.opt("state")))) humidity.put(room,
+                    SensorPresentation.decimal(number(state.opt("state")), 0)+" %");
         }
         for (Map.Entry<String, String> entry:temperature.entrySet()) result.status.put(entry.getKey(),
                 entry.getValue()+(humidity.containsKey(entry.getKey())?" · "+humidity.get(entry.getKey()):""));
@@ -54,9 +100,21 @@ final class HomeStats {
             String key=owners.containsKey(uid)?PanelLayout.entity(owners.get(uid)):PanelLayout.knx(uid);
             if (!layout.shown(key)) continue;
             String room=binding.optString("room"), fun=metadata.optString("ofun"), category=Capabilities.category(fun);
-            result.rooms.put(room, result.rooms.getOrDefault(room, 0)+1);
-            if (Capabilities.light(fun)&&"1".equals(knx.state(uid, "a01"))) result.on++;
-            if (category.equals("Beschattung")) result.covers++;
+            add(result.rooms, room);
+            if (Capabilities.light(fun)&&"1".equals(knx.state(uid, "a01"))) {
+                result.on++;
+                add(result.lightsOn, room);
+            }
+            if (category.equals("Beschattung")) {
+                result.covers++;
+                double opening;
+                try {
+                    opening=CoverCommands.opening(Double.parseDouble(knx.state(uid, "a02")));
+                } catch (Exception unknown) {
+                    opening=Double.NaN;
+                }
+                result.cover(opening, "");
+            }
             if (category.equals("Raumklima")) result.climate++;
         }
         return result;

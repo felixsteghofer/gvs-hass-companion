@@ -16,8 +16,41 @@ final class HomeStatsTest {
         HomeStats result=HomeStats.build(config, states, null);
         check(result.on==1&&result.covers==1&&result.climate==1&&result.rooms.get("room")==3,
                 "Stats honor locally hidden entities and domains");
-        check(result.status.get("room").equals("21.5 °C"), "Room temperature retained");
+        check(result.status.get("room").equals("21,5 °C"), "Room temperature in German format");
+        check(result.lightsOn.get("room")==1&&!result.lightsOn.containsKey("other"), "Lights on are counted per room");
+        roomActivity();
         knxDuplicates();
+        names();
+    }
+
+    static void roomActivity() throws Exception {
+        Config config=Config.empty();
+        Map<String, JSONObject> states=new HashMap<>();
+        config.haEntities().put("cover.a", new JSONObject().put("room", "r")).put("cover.b", new JSONObject().put("room", "r"))
+                .put("cover.c", new JSONObject().put("room", "r")).put("binary_sensor.window", new JSONObject().put("room", "r"))
+                .put("binary_sensor.motion", new JSONObject().put("room", "r")).put("climate.a", new JSONObject().put("room", "r"))
+                .put("climate.b", new JSONObject().put("room", "s"));
+        states.put("cover.a", new JSONObject().put("state", "open").put("attributes", new JSONObject().put("current_position", 40)));
+        states.put("cover.b", new JSONObject().put("state", "closed").put("attributes", new JSONObject().put("current_position", 0)));
+        states.put("cover.c", new JSONObject().put("state", "unavailable"));
+        states.put("binary_sensor.window", new JSONObject().put("state", "on").put("attributes", new JSONObject().put("device_class", "window")));
+        states.put("binary_sensor.motion", new JSONObject().put("state", "on").put("attributes", new JSONObject().put("device_class", "motion")));
+        states.put("climate.a", new JSONObject().put("state", "heat").put("attributes", new JSONObject().put("current_temperature", 21)
+                .put("hvac_action", "heating")));
+        states.put("climate.b", new JSONObject().put("state", "heat").put("attributes", new JSONObject().put("current_temperature", 23)
+                .put("hvac_action", "idle")));
+        HomeStats result=HomeStats.build(config, states, null);
+        check(result.covers==3&&result.coversKnown==2&&result.coversOpen==1, "Covers: unavailable ones are not counted as open or closed");
+        check(result.openings.get("r")==1, "Only windows and doors count as open");
+        check(result.temperatures==2&&Math.abs(result.averageTemperature()-22)<1e-9&&result.heating==1, "Average temperature and heating");
+    }
+
+    static void names() {
+        check(EntityNames.inRoom("KNX Büro Felix Licht an", "Büro Felix").equals("Licht an"), "KNX prefix and room are dropped");
+        check(EntityNames.inRoom("Cozy", "Wohnzimmer").equals("Cozy"), "Plain names stay");
+        check(EntityNames.inRoom("Wohnzimmerlicht", "Wohnzimmer").equals("Wohnzimmerlicht"), "Only a whole room word is dropped");
+        check(EntityNames.inRoom("KNX Wohnzimmer", "Wohnzimmer").equals("Wohnzimmer"), "Never an empty label");
+        check(EntityNames.inRoom("Wohnzimmer: Kino", "Wohnzimmer").equals("Kino"), "Separators after the room are dropped");
     }
 
     static void knxDuplicates() throws Exception {
