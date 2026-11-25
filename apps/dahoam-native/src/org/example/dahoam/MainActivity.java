@@ -920,6 +920,9 @@ public final class MainActivity extends SettingsScreens {
         pageTitle.setText(title);
         headerStart.removeAllViews();
         headerEnd.removeAllViews();
+        // Favoriten badges change how title and header controls share the row; every render starts from the default.
+        pageTitle.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        headerEnd.setLayoutParams(new LinearLayout.LayoutParams(-2, -2));
         String nextRotaryScope=rotaryScreen();
         if (!nextRotaryScope.equals(rotaryScope)) {
             rotaryScope=nextRotaryScope;

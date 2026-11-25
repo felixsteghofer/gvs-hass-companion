@@ -7,6 +7,16 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- **Favorites badges are small pills.** The page title always stays whole,
+  and the badges scroll beside it.
+- **Scenes, scripts and buttons as badges** show their name, not their last
+  run time. They run on tap when the panel may control them; a long press
+  opens their details.
+- **Badge aliases and order.** On the panel page under *Show on panel →
+  Favorites badges*, each badge has an optional alias, for example "Licht an"
+  instead of "KNX Wohnzimmer Licht an". Up and down buttons set the order.
+  Saved badges from 0.1.63–0.1.65 keep working.
+
 ## 0.1.66 — 2026-11-25
 
 _Panel app 0.1.66._

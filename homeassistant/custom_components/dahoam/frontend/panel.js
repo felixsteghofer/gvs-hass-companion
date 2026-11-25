@@ -239,8 +239,8 @@ class DahoamPanel extends HTMLElement {
         <div class="card"><h2>Entities on the panel</h2><p class="muted">Choose what appears on this panel. Areas, floors, devices and labels also include future additions.</p>
           <div id="targets"></div><ha-alert id="target-error" alert-type="error" role="alert" hidden></ha-alert><div class="actions"><ha-button appearance="accent" id="save-targets" class="primary" disabled>Save</ha-button><ha-button appearance="plain" id="reset-targets" disabled>Discard</ha-button></div></div>
         <div class="card"><div class="row"><h2>Custom cards</h2><ha-button appearance="plain" id="add-card">Add custom card</ha-button></div><div id="cards"></div><div id="card-editor"></div></div>
-        <div class="card"><h2>Favorites badges</h2><p class="muted">A row of small read-only badges at the top of the panel’s <strong>Favoriten</strong> page, for example the next waste collection or a service warning. Each badge shows the entity’s icon, name and state; tapping one opens its details. A sensor with <code>summary</code> and <code>label</code> attributes shows those instead. Unavailable entities are hidden.</p>
-          <div id="badge-picker"></div><ha-alert id="badge-error" alert-type="error" role="alert" hidden></ha-alert>
+        <div class="card"><h2>Favorites badges</h2><p class="muted">A row of small read-only badges at the top of the panel’s <strong>Favoriten</strong> page, for example the next waste collection or a service warning. Each badge shows the entity’s icon, name and state; tapping one opens its details. A sensor with <code>summary</code> and <code>label</code> attributes shows those instead, and scenes show their name and run on tap. An alias replaces the entity name, for example “Licht an”. Unavailable entities are hidden.</p>
+          <ul class="list" id="badge-list"></ul><div id="badge-picker"></div><ha-alert id="badge-error" alert-type="error" role="alert" hidden></ha-alert>
           <div class="actions"><ha-button appearance="accent" id="save-badges" disabled>Save</ha-button><ha-button appearance="plain" id="reset-badges" disabled>Discard</ha-button></div></div>`;
       root.querySelector("#save-targets").onclick = async () => {
         if (!this.draftTargets || this.savingTargets) return;
@@ -263,19 +263,20 @@ class DahoamPanel extends HTMLElement {
     root.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => { const card = s.cards.find((x) => x.id === b.dataset.edit); this.editCard({...card, advanced: {relative_dimming: card.relative_dimming || {}}}, card.id); });
     root.querySelectorAll("[data-delete]").forEach((b) => b.onclick = async () => { const card = s.cards.find((x) => x.id === b.dataset.delete); if (await confirmAction(this, "Delete custom card", `Delete “${card.name}”? It disappears from the panel on its next sync; scenes and lights are not changed.`, "Delete")) this.call("dahoam/page/card_delete", {card_id: card.id, message: "Custom card deleted."}); });
   }
-  /** Favoriten badges: an ordered entity list, saved as a whole. */
+  /** Favoriten badges: an ordered list of {entity_id, name?}, sorted with up/down and saved as a whole. */
   async renderBadges() {
-    const root = this.tabPanel("display"), saved = (this.state.badges || []).map((b) => b.entity_id);
-    const draft = this.badgeDraft, changed = !!draft && JSON.stringify(draft) !== JSON.stringify(saved);
+    const root = this.tabPanel("display"), saved = (this.state.badges || []).map(({entity_id, name}) => name ? {entity_id, name} : {entity_id});
+    const draft = this.badgeDraft, rows = draft ?? saved, changed = !!draft && JSON.stringify(draft) !== JSON.stringify(saved);
     const save = root.querySelector("#save-badges"), reset = root.querySelector("#reset-badges");
     save.disabled = !changed || !!this.savingBadges; reset.disabled = !draft || !!this.savingBadges;
     const error = root.querySelector("#badge-error");
     error.textContent = this.badgeError || ""; error.hidden = !this.badgeError;
+    const edit = (change) => { const next = (this.badgeDraft ?? saved).map((b) => ({...b})); change(next); this.badgeDraft = next; this.badgeError = ""; this.renderBadges(); };
     if (!save.onclick) {
       save.onclick = async () => {
         if (!this.badgeDraft || this.savingBadges) return;
         this.savingBadges = true; this.badgeError = ""; this.renderBadges();
-        const ok = await this.call("dahoam/page/badges", {entity_ids: this.badgeDraft,
+        const ok = await this.call("dahoam/page/badges", {badges: this.badgeDraft,
           message: this.badgeDraft.length ? "Badges saved. The panel shows them on its next sync." : "Badges removed from the panel.",
           onError: (detail) => { this.badgeError = detail; }});
         this.savingBadges = false;
@@ -284,20 +285,50 @@ class DahoamPanel extends HTMLElement {
       };
       reset.onclick = () => { this.badgeDraft = undefined; this.badgeError = ""; this.renderBadges(); };
     }
+    const list = root.querySelector("#badge-list"), view = JSON.stringify([rows, !!this.savingBadges]);
+    if (list.dataset.view !== view) {
+      list.dataset.view = view;
+      const names = Object.fromEntries((this.state.badges || []).map((b) => [b.entity_id, b.entity_name]));
+      const label = (id) => names[id] || this._hass?.states?.[id]?.attributes?.friendly_name || id;
+      const UP = "M7.41,15.41L12,10.83L16.59,15.41L18,14L12,8L6,14L7.41,15.41Z", DOWN = "M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z",
+        DEL = "M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z";
+      list.innerHTML = rows.length ? rows.map((b, i) => `<li><div><strong>${esc(label(b.entity_id))}</strong><small>${esc(b.entity_id)}</small></div>
+          <div class="actions badge-row"><ha-input label="Alias (optional)" data-alias="${i}" maxlength="40"></ha-input>
+          <ha-icon-button data-up="${i}" label="Move up" path="${UP}" ${i === 0 ? "disabled" : ""}></ha-icon-button>
+          <ha-icon-button data-down="${i}" label="Move down" path="${DOWN}" ${i === rows.length - 1 ? "disabled" : ""}></ha-icon-button>
+          <ha-icon-button data-remove="${i}" label="Remove badge" path="${DEL}"></ha-icon-button></div></li>`).join("")
+        : '<li class="muted">No badges yet.</li>';
+      list.querySelectorAll("[data-alias]").forEach((field) => {
+        const i = +field.dataset.alias;
+        field.value = rows[i].name || ""; field.placeholder = label(rows[i].entity_id); field.disabled = !!this.savingBadges;
+        // Commit on change or when leaving the field, so typing never re-renders the list under the cursor.
+        const commit = () => {
+          const value = (field.value || "").trim();
+          if (value === (rows[i].name || "")) return;
+          edit((next) => { if (value) next[i].name = value; else delete next[i].name; });
+        };
+        field.addEventListener("change", commit);
+        field.addEventListener("focusout", commit);
+      });
+      list.querySelectorAll("[data-up]").forEach((b) => b.onclick = () => edit((next) => { const i = +b.dataset.up; [next[i - 1], next[i]] = [next[i], next[i - 1]]; }));
+      list.querySelectorAll("[data-down]").forEach((b) => b.onclick = () => edit((next) => { const i = +b.dataset.down; [next[i], next[i + 1]] = [next[i + 1], next[i]]; }));
+      list.querySelectorAll("[data-remove]").forEach((b) => b.onclick = () => edit((next) => next.splice(+b.dataset.remove, 1)));
+    }
     const holder = root.querySelector("#badge-picker");
     if (!holder.firstChild) {
       if (!(await loadForms())) { holder.innerHTML = '<p class="error">The entity picker could not be loaded. Reload the page and try again.</p>'; return; }
       const picker = document.createElement("ha-selector");
-      picker.hass = this._hass; picker.selector = {entity: {multiple: true}}; picker.label = "Badges";
+      picker.hass = this._hass; picker.selector = {entity: {}}; picker.label = "Add badge";
       picker.addEventListener("value-changed", (event) => {
-        this.badgeDraft = (event.detail.value || []).filter(Boolean); this.badgeError = ""; this.renderBadges();
+        const id = event.detail.value;
+        if (id && !(this.badgeDraft ?? saved).some((b) => b.entity_id === id)) edit((next) => next.push({entity_id: id}));
+        picker.value = "";
       });
       holder.append(picker);
     }
     const picker = holder.firstChild;
     picker.hass = this._hass;
-    picker.value = this.badgeDraft ?? saved;
-    picker.disabled = !!this.savingBadges;
+    picker.disabled = !!this.savingBadges || rows.length >= 12;
   }
   async renderTargets(force) {
     const root = this.tabPanel("display"), holder = root.querySelector("#targets");
@@ -666,7 +697,7 @@ class DahoamPanel extends HTMLElement {
       li.done .mark{background:var(--ok);border-color:var(--ok);color:#fff}li.next .mark{border-color:var(--accent)}
       .text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.text strong{font-weight:500}.text small{color:var(--secondary-text-color);overflow-wrap:anywhere}li.done .text strong{color:var(--secondary-text-color)}
       .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-      ul.list{list-style:none;padding:0;margin:0}ul.list li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--divider-color,#eee)}ul.list li .actions{margin:0}ul.list small{display:block;color:var(--secondary-text-color)}
+      ul.list{list-style:none;padding:0;margin:0}.badge-row{display:flex;align-items:center;gap:4px}.badge-row ha-input{min-width:200px}ul.list li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--divider-color,#eee)}ul.list li .actions{margin:0}ul.list small{display:block;color:var(--secondary-text-color)}
       .calendar{display:flex;align-items:center;gap:12px;min-width:0}.swatch{width:14px;height:14px;border-radius:50%;flex-shrink:0}.calendar .pill{margin-left:6px;font-weight:400;padding:1px 8px;font-size:11px;vertical-align:1px}.calendar small{margin-top:3px}
       .intro{margin:4px 0 12px}.empty{display:flex;gap:16px;align-items:center;padding:16px;border:1px dashed var(--divider-color,#ddd);border-radius:12px;margin-top:12px}.empty ha-icon{color:var(--secondary-text-color);--mdc-icon-size:36px}.empty p{margin:0}
       #calendar-default ha-select{max-width:420px}#shopping-picker{max-width:520px}.list-status{margin:8px 0 12px}.list-status ha-icon{color:var(--primary-color)}.list-status small{display:block;color:var(--secondary-text-color);margin-top:2px}

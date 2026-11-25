@@ -345,14 +345,14 @@ async def page_shopping(hass, panel, msg):
     return await overview(hass, panel)
 
 
-@command({vol.Required("type"): "dahoam/page/badges", vol.Required("profile_id"): str, vol.Required("entity_ids"): list})
+@command({vol.Required("type"): "dahoam/page/badges", vol.Required("profile_id"): str, vol.Required("badges"): list})
 async def page_badges(hass, panel, msg):
-    """Badges on the panel's Favoriten page, in the chosen order; an empty list removes the row."""
+    """Badges on the panel's Favoriten page, in the given order, each with an optional alias; [] removes the row."""
     try:
-        badges = validate_badges(msg["entity_ids"])
+        badges = validate_badges(msg["badges"])
     except ValueError as error:
         raise PageError(str(error)) from None
-    if missing := [eid for eid in badges if hass.states.get(eid) is None]:
+    if missing := [b["entity_id"] for b in badges if hass.states.get(b["entity_id"]) is None]:
         raise PageError(f"Not found in Home Assistant: {', '.join(missing)}")
     options = dict(panel.entry.options)
     if badges:

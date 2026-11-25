@@ -25,6 +25,11 @@ final class HomeStatsTest {
                 &&SensorPresentation.eventDay(bins).equals("Montag, 30. November"), "Event sensors show their text and day");
         check(SensorPresentation.event(new JSONObject().put("attributes", new JSONObject().put("summary", "x")))==null
                 &&SensorPresentation.eventDay(new JSONObject()).isEmpty(), "Other sensors are not events");
+        check(SensorPresentation.badge("scene.wz_an", "Licht an", new JSONObject().put("state", "2026-11-25T16:38:44.08+00:00"))
+                .equals("Licht an"), "Scene badges show the name, not the last run time");
+        check(SensorPresentation.badge("sensor.bins", "Nächste Mülltonne", bins).equals("Restmüll · In 5 Tagen"), "Event badge text");
+        check(SensorPresentation.badge("sensor.t", "Bad", new JSONObject().put("state", "21.5").put("attributes",
+                new JSONObject().put("unit_of_measurement", "°C"))).equals("Bad · 21,5 °C"), "Value badge text");
         roomActivity();
         knxDuplicates();
         names();

@@ -744,50 +744,68 @@ abstract class DeviceCardScreens extends HomeScreens {
         LinearLayout line=row(this);
         line.setGravity(Gravity.CENTER_VERTICAL);
         for (int i=0;i<ids.length();i++) {
-            String id=ids.optString(i);
+            // {"entity_id", "name"?} since 0.1.67; plain entity IDs from older integrations.
+            JSONObject item=ids.optJSONObject(i);
+            String id=item==null?ids.optString(i):item.optString("entity_id"), alias=item==null?"":item.optString("name").trim();
+            if (id.isEmpty()) continue;
             displayedHaEntities.add(id);
             JSONObject state=ha.states.get(id);
-            if (SensorPresentation.available(state)) line.addView(favoriteBadge(id, state));
+            if (SensorPresentation.available(state)) line.addView(favoriteBadge(id, alias, state));
         }
         if (line.getChildCount()==0) return;
-        android.util.DisplayMetrics metrics=getResources().getDisplayMetrics();
-        float width=metrics.widthPixels/metrics.density-(sidebarVisible?244:0)-52-68-200;
+        // The page title keeps its natural width; the badges scroll in the rest of the header.
+        pageTitle.setLayoutParams(new LinearLayout.LayoutParams(-2, -2));
+        LinearLayout.LayoutParams end=(LinearLayout.LayoutParams) headerEnd.getLayoutParams();
+        end.width=0;
+        end.weight=1;
+        end.leftMargin=dp(this, 12);
+        headerEnd.setLayoutParams(end);
+        headerEnd.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
         HorizontalScrollView scroll=new HorizontalScrollView(this);
         scroll.setHorizontalScrollBarEnabled(false);
         scroll.addView(line);
-        line.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
-        headerEnd.addView(scroll, new LinearLayout.LayoutParams(Math.min(line.getMeasuredWidth(), dp(this, Math.max(120, width))), -2));
+        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-2, -2);
+        size.gravity=Gravity.CENTER_VERTICAL;
+        headerEnd.addView(scroll, size);
     }
 
-    private View favoriteBadge(String id, JSONObject state) {
+    /** A small pill: icon and short text. Scenes, scripts and buttons run on tap when allowed; everything else opens details. */
+    private View favoriteBadge(String id, String alias, JSONObject state) {
         JSONObject a=HaCommands.attrs(state);
-        String name=entityModel(id).optString("name", a.optString("friendly_name", id)), summary=a.optString("summary"),
-                label=a.optString("label"), domain=EntitySync.domain(id);
-        // Calendar-style sensors (e.g. the next waste collection) carry their own text.
-        String text=SensorPresentation.event(state)!=null?summary.trim()+" · "+label.trim()
-                :name+" · "+(domain.equals("sensor")||domain.equals("binary_sensor")?SensorPresentation.value(id, state)
-                :StateLabels.display(state.optString("state")));
+        String domain=EntitySync.domain(id), text=SensorPresentation.badge(id, !alias.isEmpty()?alias
+                :entityModel(id).optString("name", a.optString("friendly_name", id)), state);
         boolean alert=domain.equals("binary_sensor")&&state.optString("state").equals("on")
                 &&Arrays.asList("problem", "safety", "smoke", "gas", "moisture", "window", "door", "opening", "garage_door")
                 .contains(a.optString("device_class"));
+        boolean action=Arrays.asList("scene", "script", "button", "input_button").contains(domain);
+        String service=domain.equals("button")||domain.equals("input_button")?"press":"turn_on";
+        boolean runnable=action&&haCan(id, service, new JSONObject())&&!ha.busy(id);
         int tone=alert?AMBER:CYAN;
         LinearLayout chip=row(this);
         chip.setGravity(Gravity.CENTER_VERTICAL);
-        chip.setPadding(dp(this, 14), 0, dp(this, 16), 0);
-        chip.setMinimumHeight(dp(this, 48));
+        chip.setPadding(dp(this, 10), 0, dp(this, 12), 0);
         chip.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22009fc7),
-                bg(alert?(AMBER&0x00ffffff)|0x26000000:PANEL, dp(this, 24)), null));
+                bg(alert?(AMBER&0x00ffffff)|0x26000000:PANEL, dp(this, 18)), null));
         String feature=Icons.feature(entityModel(id).optString("icon", a.optString("icon")));
-        chip.addView(Icons.view(this, feature.isEmpty()?haIcon(id):feature, tone, 22, false));
-        TextView value=text(this, text, 15, TEXT);
+        chip.addView(Icons.view(this, action?"scene":feature.isEmpty()?haIcon(id):feature, tone, 18, false));
+        TextView value=text(this, text, 13, TEXT);
         value.setMaxLines(1);
+        value.setMaxWidth(dp(this, 220));
+        value.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams valueSize=new LinearLayout.LayoutParams(-2, -2);
-        valueSize.leftMargin=dp(this, 8);
+        valueSize.leftMargin=dp(this, 6);
         chip.addView(value, valueSize);
-        chip.setContentDescription(text);
-        chip.setOnClickListener(v->openDetails(data("entity_id", id)));
-        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-2, dp(this, 48));
-        size.leftMargin=dp(this, 8);
+        chip.setContentDescription(runnable?text+" ausführen":text);
+        chip.setOnClickListener(v->{
+            if (runnable) activateHaAction(id, service);
+            else openDetails(data("entity_id", id));
+        });
+        chip.setOnLongClickListener(v->{
+            openDetails(data("entity_id", id));
+            return true;
+        });
+        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-2, dp(this, 36));
+        size.leftMargin=dp(this, 6);
         chip.setLayoutParams(size);
         return chip;
     }

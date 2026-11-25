@@ -268,8 +268,8 @@ class Panel:
         selected |= required
         controls |= required
         # Badge entities are read only and, unless otherwise selected, kept out of the panel's device lists.
-        badges = [eid for eid in entry_badges(self.entry) if eid in entities]
-        badge_only = set(badges) - selected
+        badges = [b for b in entry_badges(self.entry) if b["entity_id"] in entities]
+        badge_only = {b["entity_id"] for b in badges} - selected
         selected |= badge_only
         selected = {eid for eid in selected if user is None or user.permissions.check_entity(eid, "read")}
         controls = {eid for eid in controls & selected if user is None or user.permissions.check_entity(eid, "control")}
@@ -290,4 +290,4 @@ class Panel:
                 "cards": resolved_cards(cards, entities, devices, selected, controls, areas),
                 "calendars": panel_sources(self.hass, self.entry, user),
                 "shopping_list": panel_info(self.hass, self.entry, user),
-                "badges": [eid for eid in badges if eid in selected]}
+                "badges": [b for b in badges if b["entity_id"] in selected]}

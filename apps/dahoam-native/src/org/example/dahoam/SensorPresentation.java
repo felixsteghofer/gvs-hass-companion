@@ -32,6 +32,18 @@ final class SensorPresentation {
         }
     }
 
+    /**
+     * Favoriten badge text: an event sensor's "summary · label", the name alone for scenes, scripts and buttons
+     * (their state is only the last run time), otherwise "name · value".
+     */
+    static String badge(String entity, String name, JSONObject state) {
+        String[] event=event(state);
+        if (event!=null) return event[0]+" · "+event[1];
+        String domain=EntitySync.domain(entity);
+        if (Arrays.asList("scene", "script", "button", "input_button").contains(domain)) return name;
+        return name+" · "+(domain.equals("sensor")||domain.equals("binary_sensor")?value(entity, state):StateLabels.display(state.optString("state")));
+    }
+
     static String value(String entity, JSONObject state) {
         if (!available(state)) return state==null?"Nicht verfügbar":StateLabels.display(state.optString("state"));
         JSONObject a=HaCommands.attrs(state);
