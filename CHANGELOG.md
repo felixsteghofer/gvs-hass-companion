@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+## 0.1.67 — 2026-11-25
+
+_Panel app 0.1.67._
+
 - **Favorites badges are small pills.** The page title always stays whole,
   and the badges scroll beside it.
 - **Scenes, scripts and buttons as badges** show their name, not their last
