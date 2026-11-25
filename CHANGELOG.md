@@ -7,6 +7,14 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- **Panel app updates check free storage first.** Before anything on the
+  panel changes, the installer removes old installer copies. It then needs
+  room for the APK three times over plus Android's reserve. If that isn't
+  available, it stops with "Not enough storage", and GVS, Home and the
+  installed app stay untouched.
+- **Badges are sorted by drag and drop.** On the panel page, each badge is
+  one line: handle, name, alias and remove.
+
 - **Panel app updates no longer fill the panel's storage.** Each update kept
   a copy of the new APK and a backup of the old one (about 64 MB each) in its
   job folder on the panel, and nothing removed them. After 25 updates, /data

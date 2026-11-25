@@ -98,7 +98,7 @@ finish() {
     rm -f "$BASE/active" "$BASE/maintenance"
     setprop sys.dahoam.install_validation ''
     rmdir "$BASE/lock" 2>/dev/null
-    prune_jobs
+    prune_jobs all
 }
 # Each job holds the new APK and a copy of the previous one (about 64 MB each). Once a job has ended
 # nothing reads them again; retained copies filled /data until installs failed with INSUFFICIENT_STORAGE.
@@ -107,6 +107,7 @@ finish() {
 prune_jobs() {
     for j in "$BASE"/jobs/*; do
         [ -d "$j" ] || continue
+        if [ "$j" = "$D" ] && [ "$1" != all ]; then continue; fi
         if [ "$j" != "$D" ]; then
             case "$(cat "$j/status" 2>/dev/null)" in
                 activated|installed_test_mode|restored|recovered) ;;
@@ -177,6 +178,26 @@ install|update|activate|restore) ;;
 *) exit 2 ;;
 esac
 mkdir "$BASE/lock" || { status busy; exit 1; }
+if [ "$action" = install ] || [ "$action" = update ]; then
+    # Check space before anything changes: pm needs room for the installed copy and the backup of the
+    # previous APK, plus Android's low-storage reserve (10 % of /data, at most 500 MB). Without it the
+    # install and then the rollback fail with INSUFFICIENT_STORAGE and the panel is left on GVS.
+    prune_jobs
+    size=$(stat -c %s "$D/dahoam.apk" 2>/dev/null)
+    set -- $(df -k "$BASE" | tail -1)
+    total=$2 free=$4
+    case "$size$total$free" in ''|*[!0-9]*) status insufficient_storage; rmdir "$BASE/lock"; exit 1 ;; esac
+    reserve=$((total / 10))
+    [ "$reserve" -le 512000 ] || reserve=512000
+    need=$((size * 3 / 1024 + reserve))
+    echo "free_kb=$free need_kb=$need" > "$D/storage"
+    chmod 644 "$D/storage"
+    if [ "$free" -lt "$need" ]; then
+        status insufficient_storage
+        rmdir "$BASE/lock"
+        exit 1
+    fi
+fi
 trap 'status recovering; recover || status recovery_failed; exit 1' HUP INT TERM
 fail() { status recovering; recover || status recovery_failed; exit 1; }
 status preparing

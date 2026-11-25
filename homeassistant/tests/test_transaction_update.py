@@ -30,6 +30,7 @@ am)
     printf '{"hardware_owned":true,"knx_live":true,"rotary_active":true,"backlight_ready":true,"interaction_test":%s,"knx_mock":false}' "$mode" > "$FILES_DIR/runtime-status.json" ;;
   esac ;;
 remount-system) exit 0 ;;
+df) if [ -n "$DF_FREE" ]; then echo "Filesystem 1K-blocks Used Available Use% Mounted"; echo "/dev/x 4829164 4488000 $DF_FREE 93% /data"; else /bin/df -k "$2"; fi ;;
 *) exit 0 ;;
 esac
 '''
@@ -39,7 +40,7 @@ def sandbox(tmp_path, before_home, test_policy=False):
     root = tmp_path / "panel"
     binary = root / "bin"; binary.mkdir(parents=True)
     for name in ("id", "getprop", "cmd", "pm", "am", "chown", "setprop", "sleep", "sha256sum", "stat", "restorecon",
-                 "blockdev", "nohup", "dumpsys"):
+                 "blockdev", "nohup", "dumpsys", "df"):
         stub = binary / name; stub.write_text(STUB); stub.chmod(0o755)
     job = "d" * 32
     jobdir = root / f"data/local/dahoam-installer/jobs/{job}"; jobdir.mkdir(parents=True)
@@ -117,3 +118,17 @@ def test_finished_jobs_drop_their_apk_copies(tmp_path):
     assert (broken / "before.apk").exists() and (broken / "dahoam.apk").exists()
     assert (pending / "dahoam.apk").exists()
     assert (done / "status").exists()
+
+
+def test_update_stops_before_any_change_without_free_storage(tmp_path):
+    path, job, jobdir, files, root, env = sandbox(tmp_path, "org.example.dahoam/.MainActivity")
+    run = subprocess.run(["sh", str(path), "update", job], env=dict(env, DF_FREE="349000"), capture_output=True, timeout=60)
+    assert run.returncode == 1
+    assert (jobdir / "status").read_text().strip() == "insufficient_storage"
+    assert "free_kb=349000" in (jobdir / "storage").read_text()
+    commands = (root / "commands").read_text()
+    # Nothing on the panel changed: no install, no Home switch, no recovery state, lock released.
+    assert "pm install" not in commands and "set-home-activity" not in commands and "am force-stop" not in commands
+    installer = root / "data/local/dahoam-installer"
+    assert not (installer / "active").exists() and not (installer / "lock").exists()
+    assert (jobdir / "dahoam.apk").exists()

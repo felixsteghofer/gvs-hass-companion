@@ -26,7 +26,8 @@ BASE = "/data/local/dahoam-installer"
 APP = "org.example.dahoam"
 MODEL = "rk3326_32bit_GE2218"
 PAYLOAD_FILES = {"dahoam.apk", "transaction.sh", "dahoam-hardware.rc", "dahoam-hardware.sh", "remount-system"}
-TERMINAL = {"installed_test_mode", "activated", "restored", "recovered", "recovery_failed", "busy", "failed", "not_started"}
+TERMINAL = {"installed_test_mode", "activated", "restored", "recovered", "recovery_failed", "busy", "failed", "not_started",
+            "insufficient_storage"}
 OPERATIONS = {"check", "install", "update", "activate", "restore", "reconcile", "recover"}
 INSTALLS = {"install", "update"}  # Both transfer and install the payload; update restores the prior mode.
 
@@ -548,6 +549,10 @@ class DeploymentManager:
                         phase(record, state)
                         await self.save()
                         if state in TERMINAL:
+                            if state == "insufficient_storage":
+                                # The panel checked before changing anything: GVS, Home and the installed app are untouched.
+                                record["error"] = ("The panel has too little free storage for this update. Nothing was changed. "
+                                                   "Free space on the panel (old installer copies are removed automatically) and retry.")
                             if action in INSTALLS:
                                 # Rollbacks may reinstall the previous APK: unknown until checked.
                                 self._bundled = await self.hass.async_add_executor_job(self.read_bundled)

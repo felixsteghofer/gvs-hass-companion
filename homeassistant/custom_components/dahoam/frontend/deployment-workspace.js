@@ -17,13 +17,13 @@ const PHASE_LABELS = {
   preparing: "Saving recovery information", handover: "Handing over hardware", installing: "Installing the app",
   validating: "Validating with commands suppressed", checked: "Panel checked", installed_test_mode: "Installed (test mode)",
   activated: "Panel app selected", restored: "GVS app selected", recovering: "Recovering", recovered: "Rolled back to GVS",
-  recovery_failed: "Recovery failed", interrupted: "Interrupted", check_failed: "Check failed", busy: "Panel busy",
+  recovery_failed: "Recovery failed", insufficient_storage: "Not enough storage", interrupted: "Interrupted", check_failed: "Check failed", busy: "Panel busy",
   failed: "Failed", not_started: "Not started",
 };
 const TITLES = {check: "Checking connection", install: "Installing panel app", update: "Updating panel app", activate: "Switching to panel app",
   restore: "Switching to GVS app", recover: "Recovering the panel", reconcile: "Reconnecting to the installation"};
-const STATUS = {checked:"Compatible panel.",connecting:"Connecting…",transferring:"Checking the panel and transferring the installation files…",preparing:"Saving recovery information…",handover:"Handing over hardware…",installing:"Installing panel app…",validating:"Validating with commands suppressed…",installed_test_mode:"Installed in test mode. Choose Use gvs-hass-companion-app to finish setup.",activated:"Panel app selected as Home.",restored:"GVS app selected as Home.",recovered:"Installation rolled back to GVS. Review the panel before retrying.",recovery_failed:"Recovery needs attention. Reconnect and inspect the panel.",interrupted:"Reconnect to read the installation result.",check_failed:"Connection check failed.",busy:"The panel is already being provisioned.",not_started:"No installation started. You can retry."};
-const FAILED = new Set(["recovering", "recovered", "recovery_failed", "interrupted", "check_failed", "busy", "failed", "not_started"]);
+const STATUS = {checked:"Compatible panel.",connecting:"Connecting…",transferring:"Checking the panel and transferring the installation files…",preparing:"Saving recovery information…",handover:"Handing over hardware…",installing:"Installing panel app…",validating:"Validating with commands suppressed…",installed_test_mode:"Installed in test mode. Choose Use gvs-hass-companion-app to finish setup.",activated:"Panel app selected as Home.",restored:"GVS app selected as Home.",recovered:"Installation rolled back to GVS. Review the panel before retrying.",recovery_failed:"Recovery needs attention. Reconnect and inspect the panel.",interrupted:"Reconnect to read the installation result.",check_failed:"Connection check failed.",busy:"The panel is already being provisioned.",insufficient_storage:"Not enough free storage on the panel. Nothing was changed.",not_started:"No installation started. You can retry."};
+const FAILED = new Set(["recovering", "recovered", "recovery_failed", "interrupted", "check_failed", "busy", "failed", "not_started", "insufficient_storage"]);
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clock = (seconds) => { const s = Math.max(0, Math.round(seconds)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 
