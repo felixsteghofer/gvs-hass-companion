@@ -262,15 +262,10 @@ class Panel:
         from .cards import validate_cards, dependencies, resolved_cards, entry_cards, profile_options
         from .calendars import panel_sources
         from .shopping import panel_info
-        from .badges import entry_badges
         cards = validate_cards(entry_cards(self.entry))
         required = dependencies(cards, entities, devices)
         selected |= required
         controls |= required
-        # Badge entities are read only and, unless otherwise selected, kept out of the panel's device lists.
-        badges = [b for b in entry_badges(self.entry) if b["entity_id"] in entities]
-        badge_only = {b["entity_id"] for b in badges} - selected
-        selected |= badge_only
         selected = {eid for eid in selected if user is None or user.permissions.check_entity(eid, "read")}
         controls = {eid for eid in controls & selected if user is None or user.permissions.check_entity(eid, "control")}
         device_ids = {entities[eid].get("device_id") for eid in selected}
@@ -281,7 +276,7 @@ class Panel:
         floors = [{"floor_id": f.floor_id, "name": f.name, "icon": f.icon} for f in fr.async_get(self.hass).floors.values() if f.floor_id in floor_ids]
         registry = []
         for eid in sorted(selected):
-            registry.append(dict(entities[eid], dahoam_control=eid in controls, dahoam_badge_only=eid in badge_only))
+            registry.append(dict(entities[eid], dahoam_control=eid in controls))
         return {"protocol": 1, "profile_id": self.entry.entry_id, "name": self.entry.title,
                 "revision": digest(profile_options(self.entry)), "floors": floors, "areas": area_rows,
                 "entities": registry, "devices": [d for did, d in devices.items() if did in device_ids],
@@ -289,5 +284,4 @@ class Panel:
                 "controls": sorted(controls),
                 "cards": resolved_cards(cards, entities, devices, selected, controls, areas),
                 "calendars": panel_sources(self.hass, self.entry, user),
-                "shopping_list": panel_info(self.hass, self.entry, user),
-                "badges": [b for b in badges if b["entity_id"] in selected]}
+                "shopping_list": panel_info(self.hass, self.entry, user)}

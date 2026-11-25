@@ -7,6 +7,17 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- **Favorites badges are set up on the panel.** On *Favoriten*, long-press a
+  card to arrange the page, then tap *Badges bearbeiten* in the header. Add
+  badges with the device search, give each an optional alias, move them up or
+  down and remove them. They are saved with the panel's own settings.
+- **KNX badges.** A badge can show a local KNX device directly, and an HA
+  entity whose source is KNX shows its KNX value. KNX badges stay visible
+  while Home Assistant is offline. Tapping one opens the device.
+- **Badges left the panel page in Home Assistant.** The *Favorites badges*
+  section and its setting are gone; badges set up there are not carried over.
+  Entities that were only on the panel because of a badge no longer are.
+
 ## 0.1.69 — 2026-11-25
 
 _Panel app 0.1.68 (unchanged)._

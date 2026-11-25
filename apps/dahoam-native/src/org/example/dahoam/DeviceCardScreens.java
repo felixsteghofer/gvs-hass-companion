@@ -739,18 +739,19 @@ abstract class DeviceCardScreens extends HomeScreens {
      * so the favorite tiles keep their height. Unavailable entities are left out until they report again.
      */
     void favoriteBadges() {
-        JSONArray ids=ha.badges();
-        if (ids.length()==0||editingDevices(PanelLayout.FAVORITES)) return;
+        JSONArray badges=FavoriteBadges.list(config);
+        if (editingDevices(PanelLayout.FAVORITES)) {
+            // While Favoriten is being arranged, the header offers the badge editor in place of the badges.
+            headerEnd.addView(button(this, badges.length()==0?"Badges hinzufügen":"Badges bearbeiten", this::editFavoriteBadges));
+            return;
+        }
+        if (badges.length()==0) return;
         LinearLayout line=row(this);
         line.setGravity(Gravity.CENTER_VERTICAL);
-        for (int i=0;i<ids.length();i++) {
-            // {"entity_id", "name"?} since 0.1.67; plain entity IDs from older integrations.
-            JSONObject item=ids.optJSONObject(i);
-            String id=item==null?ids.optString(i):item.optString("entity_id"), alias=item==null?"":item.optString("name").trim();
-            if (id.isEmpty()) continue;
-            displayedHaEntities.add(id);
-            JSONObject state=ha.states.get(id);
-            if (SensorPresentation.available(state)) line.addView(favoriteBadge(id, alias, state));
+        for (int i=0;i<badges.length();i++) {
+            JSONObject item=badges.optJSONObject(i);
+            View chip=item==null?null:favoriteBadge(item.optString("target"), item.optString("name").trim());
+            if (chip!=null) line.addView(chip);
         }
         if (line.getChildCount()==0) return;
         // The page title keeps its natural width; the badges scroll in the rest of the header.
@@ -769,8 +770,35 @@ abstract class DeviceCardScreens extends HomeScreens {
         headerEnd.addView(scroll, size);
     }
 
-    /** A small pill: icon and short text. Scenes, scripts and buttons run on tap when allowed; everything else opens details. */
-    private View favoriteBadge(String id, String alias, JSONObject state) {
+    /** The KNX object a badge reads: a local KNX target, or the mapping of an HA entity whose source is KNX; else "". */
+    private String badgeKnx(String target) {
+        String uid=target.startsWith("knx:")?target.substring(4)
+                :EntitySync.source(entityModel(target.substring(3))).equals("knx")?entityModel(target.substring(3)).optString("knx_uid"):"";
+        return !uid.isEmpty()&&knx.ids().contains(uid)?uid:"";
+    }
+
+    /** A badge for a saved target, or null while it has no value to show (unavailable, or KNX object unknown). */
+    private View favoriteBadge(String target, String alias) {
+        if (target.startsWith("ha:")) {
+            String id=target.substring(3), uid=badgeKnx(target);
+            if (!uid.isEmpty()) {
+                displayedKnx.add(uid);
+                return knxBadge(uid, alias.isEmpty()?EntityNames.name(config, id, ha.states.get(id), knx.title(uid)):alias,
+                        data("entity_id", id));
+            }
+            if (EntitySync.source(entityModel(id)).equals("knx")) return null;
+            displayedHaEntities.add(id);
+            JSONObject state=ha.ready?ha.states.get(id):null;
+            return SensorPresentation.available(state)?haBadge(id, alias, state):null;
+        }
+        String uid=badgeKnx(target);
+        if (uid.isEmpty()) return null;
+        displayedKnx.add(uid);
+        return knxBadge(uid, alias.isEmpty()?knxBadgeName(uid):alias, data("knx_only", uid));
+    }
+
+    /** Scenes, scripts and buttons run on tap when allowed; everything else opens details. */
+    private View haBadge(String id, String alias, JSONObject state) {
         JSONObject a=HaCommands.attrs(state);
         String domain=EntitySync.domain(id), text=SensorPresentation.badge(id, !alias.isEmpty()?alias
                 :entityModel(id).optString("name", a.optString("friendly_name", id)), state);
@@ -780,14 +808,33 @@ abstract class DeviceCardScreens extends HomeScreens {
         boolean action=Arrays.asList("scene", "script", "button", "input_button").contains(domain);
         String service=domain.equals("button")||domain.equals("input_button")?"press":"turn_on";
         boolean runnable=action&&haCan(id, service, new JSONObject())&&!ha.busy(id);
+        String feature=Icons.feature(entityModel(id).optString("icon", a.optString("icon")));
+        return badgeChip(action?"scene":feature.isEmpty()?haIcon(id):feature, alert, text, runnable?text+" ausführen":text, ()->{
+            if (runnable) activateHaAction(id, service);
+            else openDetails(data("entity_id", id));
+        }, data("entity_id", id));
+    }
+
+    /** Local KNX value, read and controlled without Home Assistant; tapping opens the KNX details. */
+    private View knxBadge(String uid, String name, JSONObject details) {
+        String fun=knx.metadata(uid).optString("ofun"), category=Capabilities.category(fun);
+        // Without a value yet, a KNX summary is only the category; the badge then shows the name alone.
+        boolean noValue=!KnxTypes.sensor(fun)&&KnxTypes.readings(knx.metadata(uid), hardwareKnxState(uid)).isEmpty();
+        String text=KnxTypes.valueSender(fun)||noValue?name:name+" · "+knxSummary(uid);
+        String icon=category.equals("Licht")?"lamp":category.equals("Beschattung")?"blinds":category.equals("Raumklima")?"climate"
+                :category.equals("Szenen")?"scene":KnxTypes.icon(fun, name);
+        return badgeChip(icon, false, text, text, ()->openDetails(details), details);
+    }
+
+    /** A small pill: icon and short text. A long press always opens details. */
+    private View badgeChip(String icon, boolean alert, String text, String description, Runnable tap, JSONObject details) {
         int tone=alert?AMBER:CYAN;
         LinearLayout chip=row(this);
         chip.setGravity(Gravity.CENTER_VERTICAL);
         chip.setPadding(dp(this, 10), 0, dp(this, 12), 0);
         chip.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22009fc7),
                 bg(alert?(AMBER&0x00ffffff)|0x26000000:PANEL, dp(this, 18)), null));
-        String feature=Icons.feature(entityModel(id).optString("icon", a.optString("icon")));
-        chip.addView(Icons.view(this, action?"scene":feature.isEmpty()?haIcon(id):feature, tone, 18, false));
+        chip.addView(Icons.view(this, icon, tone, 18, false));
         TextView value=text(this, text, 13, TEXT);
         value.setMaxLines(1);
         value.setMaxWidth(dp(this, 220));
@@ -795,19 +842,165 @@ abstract class DeviceCardScreens extends HomeScreens {
         LinearLayout.LayoutParams valueSize=new LinearLayout.LayoutParams(-2, -2);
         valueSize.leftMargin=dp(this, 6);
         chip.addView(value, valueSize);
-        chip.setContentDescription(runnable?text+" ausführen":text);
-        chip.setOnClickListener(v->{
-            if (runnable) activateHaAction(id, service);
-            else openDetails(data("entity_id", id));
-        });
+        chip.setContentDescription(description);
+        chip.setOnClickListener(v->tap.run());
         chip.setOnLongClickListener(v->{
-            openDetails(data("entity_id", id));
+            openDetails(details);
             return true;
         });
         LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-2, dp(this, 36));
         size.leftMargin=dp(this, 6);
         chip.setLayoutParams(size);
         return chip;
+    }
+
+    /** Name and origin of a badge target for the editor and its picker. */
+    private String badgeTargetName(String target) {
+        if (target.startsWith("knx:")) return knxBadgeName(target.substring(4));
+        String id=target.substring(3);
+        return EntityNames.name(config, id, ha.states.get(id), id);
+    }
+
+    /** Like the KNX tile: an ETS placeholder such as "..." becomes "Licht 1.8". */
+    private String knxBadgeName(String uid) {
+        String category=Capabilities.category(knx.metadata(uid).optString("ofun"));
+        return EntityNames.readable(config.binding(uid).optString("name", knx.title(uid)),
+                (category.equals("Licht")?"Licht":category.equals("Beschattung")?"Beschattung":"Gerät")+" "+uid);
+    }
+
+    private String badgeTargetDetail(String target) {
+        if (target.startsWith("knx:")) {
+            String uid=target.substring(4);
+            return config.roomName(config.binding(uid).optString("room"))+" · KNX lokal · "+uid;
+        }
+        String id=target.substring(3);
+        JSONObject model=entityModel(id);
+        return config.roomName(model.optString("room"))+" · "+(EntitySync.source(model).equals("knx")?"KNX lokal":"Home Assistant")+" · "+id;
+    }
+
+    /** HA entities known to the panel and local KNX objects that have no HA entity of their own. */
+    private List<String> badgeTargets() {
+        List<String> targets=new ArrayList<>();
+        Iterator<String> ids=config.haEntities().keys();
+        while (ids.hasNext()) {
+            String id=ids.next();
+            JSONObject model=config.haEntities().optJSONObject(id);
+            if (EntitySync.inSettings(model)&&!model.optBoolean("disabled")) targets.add("ha:"+id);
+        }
+        for (String uid:visibleKnxIds()) if (mappedOwner(uid).isEmpty()) targets.add("knx:"+uid);
+        targets.sort((a, b)->badgeTargetName(a).compareToIgnoreCase(badgeTargetName(b)));
+        return targets;
+    }
+
+    /** Badges are edited as a whole: add, alias, move up/down and remove, then saved with the panel's own settings. */
+    void editFavoriteBadges() {
+        List<JSONObject> draft=new ArrayList<>();
+        JSONArray saved=FavoriteBadges.list(config);
+        for (int i=0;i<saved.length();i++) {
+            JSONObject b=saved.optJSONObject(i);
+            try {
+                if (b!=null) draft.add(FavoriteBadges.item(b.optString("target"), b.optString("name")));
+            } catch (JSONException ignored) {
+                Logs.ignored("FavoriteBadges.edit", ignored);
+            }
+        }
+        List<EditText> aliases=new ArrayList<>();
+        LinearLayout form=form();
+        form.addView(text(this, "Kleine Anzeigen oben auf der Seite Favoriten. Antippen öffnet das Gerät; Szenen und Tasten "
+                +"werden ausgeführt. KNX-Geräte zeigen ihren lokalen KNX-Wert, auch ohne Home Assistant.", 13, MUTED));
+        gap(form, 12);
+        LinearLayout rows=column(this);
+        form.addView(rows);
+        final Runnable[] rebuild={null};
+        Runnable keepAliases=()->{
+            for (int i=0;i<aliases.size()&&i<draft.size();i++) {
+                try {
+                    JSONObject next=FavoriteBadges.item(draft.get(i).optString("target"), aliases.get(i).getText().toString());
+                    draft.set(i, next);
+                } catch (JSONException ignored) {
+                    Logs.ignored("FavoriteBadges.alias", ignored);
+                }
+            }
+        };
+        rebuild[0]=()->{
+            rows.removeAllViews();
+            aliases.clear();
+            if (draft.isEmpty()) rows.addView(text(this, "Noch keine Badges.", 14, MUTED));
+            for (int i=0;i<draft.size();i++) {
+                final int index=i;
+                String target=draft.get(i).optString("target");
+                LinearLayout line=row(this);
+                line.setGravity(Gravity.CENTER_VERTICAL);
+                LinearLayout labels=column(this);
+                labels.addView(text(this, badgeTargetName(target), 15, TEXT));
+                labels.addView(text(this, badgeTargetDetail(target), 11, MUTED));
+                line.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+                EditText alias=new EditText(this);
+                alias.setSingleLine(true);
+                alias.setTextSize(15);
+                alias.setHint("Alias (optional)");
+                alias.setText(draft.get(i).optString("name"));
+                alias.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(FavoriteBadges.MAX_ALIAS)});
+                alias.setContentDescription("Alias für "+badgeTargetName(target));
+                styleSettingsField(alias);
+                aliases.add(alias);
+                LinearLayout.LayoutParams aliasSize=new LinearLayout.LayoutParams(dp(this, 170), -2);
+                aliasSize.leftMargin=dp(this, 8);
+                line.addView(alias, aliasSize);
+                line.addView(iconButton(this, "up", index==0?MUTED:CYAN, 24, "Nach oben", ()->{
+                    if (index==0) return;
+                    keepAliases.run();
+                    Collections.swap(draft, index, index-1);
+                    rebuild[0].run();
+                }));
+                line.addView(iconButton(this, "down", index==draft.size()-1?MUTED:CYAN, 24, "Nach unten", ()->{
+                    if (index==draft.size()-1) return;
+                    keepAliases.run();
+                    Collections.swap(draft, index, index+1);
+                    rebuild[0].run();
+                }));
+                line.addView(iconButton(this, "minus", MUTED, 24, "Badge entfernen", ()->{
+                    keepAliases.run();
+                    draft.remove(index);
+                    rebuild[0].run();
+                }));
+                rows.addView(line);
+                gap(rows, 8);
+            }
+            if (draft.size()<FavoriteBadges.MAX) rows.addView(button(this, "+ Badge hinzufügen", ()->{
+                keepAliases.run();
+                List<PickerSearch.Item> items=new ArrayList<>();
+                for (String target:badgeTargets()) {
+                    boolean used=false;
+                    for (JSONObject b:draft) used|=b.optString("target").equals(target);
+                    if (!used) items.add(new PickerSearch.Item(target, badgeTargetName(target), badgeTargetDetail(target)));
+                }
+                SearchPicker.show(this, "Badge auswählen", items, "", picked->{
+                    try {
+                        draft.add(FavoriteBadges.item(picked, ""));
+                    } catch (JSONException ignored) {
+                        Logs.ignored("FavoriteBadges.add", ignored);
+                    }
+                    rebuild[0].run();
+                }, ()->{});
+            }));
+            else rows.addView(text(this, "Höchstens "+FavoriteBadges.MAX+" Badges.", 13, MUTED));
+        };
+        rebuild[0].run();
+        AlertDialog dialog=settingsDialog(this).setTitle("Badges auf Favoriten").setView(scrollForm(form))
+                .setPositiveButton("Speichern", null).setNegativeButton("Abbrechen", null).create();
+        showForm(dialog, ()->{
+            keepAliases.run();
+            try {
+                JSONArray next=new JSONArray();
+                for (JSONObject b:draft) next.put(b);
+                savePreferences("panel_cards", FavoriteBadges.withBadges(config.data.optJSONObject("panel_cards"), next));
+                dialog.dismiss();
+                render();
+            } catch (Exception invalid) {
+                message("Badges konnten nicht gespeichert werden");
+            }
+        }, 760);
     }
 
     FrameLayout favoriteButton(boolean local, String id) {

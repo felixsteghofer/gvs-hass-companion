@@ -15,7 +15,6 @@ from homeassistant.exceptions import HomeAssistantError
 from .calendars import MAX_SOURCES, check_feed, describe, entry_calendars, validate_calendars, writable
 from .cards import entry_cards, profile_options, validate_cards
 from .shopping import check_list, describe as describe_shopping
-from .badges import OPTION as BADGES, describe as describe_badges, validate_badges
 from .const import DOMAIN
 from .deployment import KEY as DEPLOYMENT
 from .knx import async_s7_detection
@@ -175,7 +174,6 @@ async def overview(hass, panel):
         "sync_targets": entry.options.get("sync_targets", {}), "cards": entry_cards(entry),
         "calendars": [describe(hass, source, entry.options.get("default_calendar")) for source in entry_calendars(entry)],
         "shopping": describe_shopping(hass, entry),
-        "badges": describe_badges(hass, entry),
         "deployment": {k: dep.get(k) for k in ("status", "mode", "running", "app_installed", "app_sha256", "bundled_app",
                                                  "installed_app_version", "bundled_app_version", "app_current",
                                                  "host", "action", "error")},
@@ -345,24 +343,6 @@ async def page_shopping(hass, panel, msg):
     return await overview(hass, panel)
 
 
-@command({vol.Required("type"): "dahoam/page/badges", vol.Required("profile_id"): str, vol.Required("badges"): list})
-async def page_badges(hass, panel, msg):
-    """Badges on the panel's Favoriten page, in the given order, each with an optional alias; [] removes the row."""
-    try:
-        badges = validate_badges(msg["badges"])
-    except ValueError as error:
-        raise PageError(str(error)) from None
-    if missing := [b["entity_id"] for b in badges if hass.states.get(b["entity_id"]) is None]:
-        raise PageError(f"Not found in Home Assistant: {', '.join(missing)}")
-    options = dict(panel.entry.options)
-    if badges:
-        options[BADGES] = badges
-    else:
-        options.pop(BADGES, None)
-    write(hass, panel, options)
-    return await overview(hass, panel)
-
-
 @command({vol.Required("type"): "dahoam/page/project", vol.Required("profile_id"): str, vol.Required("file_id"): str,
           vol.Optional("password", default=""): str})
 async def page_project(hass, panel, msg):
@@ -438,6 +418,6 @@ async def async_register_page(hass):
     await panel_custom.async_register_panel(hass, frontend_url_path=URL_PATH, webcomponent_name="dahoam-panel",
                                             module_url=f"/dahoam/panel.js?v={VERSION}", require_admin=True,
                                             config={"version": VERSION})
-    for handler in (page_list, page_get, page_targets, page_card, page_card_delete, page_calendar, page_calendar_delete, page_calendar_default, page_shopping, page_badges,
+    for handler in (page_list, page_get, page_targets, page_card, page_card_delete, page_calendar, page_calendar_delete, page_calendar_default, page_shopping,
                     page_project, page_s7, page_account, page_inventory_approve):
         websocket_api.async_register_command(hass, handler)

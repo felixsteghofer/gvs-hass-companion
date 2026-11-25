@@ -733,7 +733,7 @@ abstract class HomeScreens extends DashboardState {
         for (String id:entities) {
             JSONObject model=entityModel(id);
             if (!favorites&&!technical&&!EntitySync.source(model).equals("knx")
-                    &&(model.optBoolean("registry_hidden")||model.optBoolean("diagnostic")||model.optBoolean("badge_only"))) continue;
+                    &&(model.optBoolean("registry_hidden")||model.optBoolean("diagnostic"))) continue;
             if (deviceFilter(id)&&(editing||!model.optBoolean("hidden")&&panelLayout().shown(PanelLayout.entity(id)))
                     &&(!model.optBoolean("disabled")&&!model.optBoolean("removed")||EntitySync.source(model).equals("knx"))
                     &&(focusDevice.isEmpty()||focusDevice.equals(model.optString("device_id")))

@@ -18,7 +18,34 @@ final class HomeStatsTest {
                 "Stats honor locally hidden entities and domains");
         check(result.status.get("room").equals("21,5 °C"), "Room temperature in German format");
         check(result.lightsOn.get("room")==1&&!result.lightsOn.containsKey("other"), "Lights on are counted per room");
-        check(!HomeLayout.eligible(new JSONObject().put("room", "room").put("badge_only", true)), "Badge-only entities stay out of rooms");
+        JSONObject cards=FavoriteBadges.withBadges(new JSONObject().put("clock", new JSONObject().put("favorite", true)),
+                new JSONArray().put(FavoriteBadges.item("ha:sensor.bins", " Müll ")).put(FavoriteBadges.item("knx:1.7", "")));
+        check(cards.getJSONObject("clock").getBoolean("favorite")&&cards.getJSONArray("badges").length()==2
+                &&cards.getJSONArray("badges").getJSONObject(0).getString("name").equals("Müll")
+                &&!cards.getJSONArray("badges").getJSONObject(1).has("name"), "Badges are stored beside the clock, blank aliases left out");
+        Config local=Config.empty();
+        local.data.put("panel_cards", cards);
+        Config.validate(local.data);
+        check(FavoriteBadges.list(local).length()==2&&FavoriteBadges.contains(FavoriteBadges.list(local), "knx:1.7"),
+                "Panel-owned badges, HA and local KNX");
+        check(!FavoriteBadges.withBadges(cards, new JSONArray()).has("badges"), "Removing all badges drops the key");
+        for (String bad:new String[]{"[{target:'sensor.x'}]", "[{target:'knx:abc'}]", "[{target:'ha:a.b'},{target:'ha:a.b'}]",
+                "[{target:'ha:a.b',icon:'x'}]", "[{target:'ha:a.b',name:'"+new String(new char[41]).replace('\0', 'x')+"'}]"}) {
+            try {
+                FavoriteBadges.validate(new JSONArray(bad));
+                check(false, "Invalid badges rejected: "+bad);
+            } catch (JSONException expected) {
+                // rejected
+            }
+        }
+        JSONArray many=new JSONArray();
+        for (int i=0;i<=FavoriteBadges.MAX;i++) many.put(FavoriteBadges.item("knx:1."+i, ""));
+        try {
+            FavoriteBadges.validate(many);
+            check(false, "At most "+FavoriteBadges.MAX+" badges");
+        } catch (JSONException expected) {
+            // rejected
+        }
         JSONObject bins=new JSONObject().put("state", "5").put("attributes", new JSONObject().put("summary", "Restmüll ")
                 .put("label", "In 5 Tagen").put("start_time", "2026-11-30 00:00:00"));
         check(String.join("|", SensorPresentation.event(bins)).equals("Restmüll|In 5 Tagen")

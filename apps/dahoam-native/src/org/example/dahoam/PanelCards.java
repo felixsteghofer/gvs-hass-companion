@@ -2,7 +2,7 @@ package org.example.dahoam;
 
 import org.json.*;
 
-/** Panel-owned cards, independent of the HA entity registry and dashboard import. */
+/** Panel-owned cards (the clock) and Favoriten badges, independent of the HA entity registry and dashboard import. */
 final class PanelCards {
     static JSONObject clock(Config config) {
         JSONObject cards=config.data.optJSONObject("panel_cards");
@@ -45,6 +45,8 @@ final class PanelCards {
 
     static void validate(JSONObject cards) throws JSONException {
         if (cards==null) return;
+        if (cards.has("badges")&&!(cards.opt("badges") instanceof JSONArray)) throw new JSONException("Invalid badges");
+        FavoriteBadges.validate(cards.optJSONArray("badges"));
         if (cards.has("clock")&&!(cards.opt("clock") instanceof JSONObject)) throw new JSONException("Invalid clock card");
         JSONObject c=cards.optJSONObject("clock");
         if (c==null) return;
