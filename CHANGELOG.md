@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+## 0.1.62 — 2026-11-25
+
+_Panel app 0.1.62._
+
 - **Fewer duplicate devices** on the panel. A KNX module object that has no room
   and no name of its own on the panel, and is not linked to an HA entity, is hidden
   when a device the panel already shows has the same name, for example a second
