@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+## 0.1.70 — 2026-11-25
+
+_Panel app 0.1.70._
+
 - **Favorites badges are set up on the panel.** On *Favoriten*, long-press a
   card to arrange the page, then tap *Badges bearbeiten* in the header. Add
   badges with the device search, give each an optional alias, move them up or
