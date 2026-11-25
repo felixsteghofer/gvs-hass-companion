@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+## 0.1.63 — 2026-11-25
+
+_Panel app 0.1.63._
+
 - **Device details fit on one screen** at the default control size. Back,
   rotary hint, favorite and settings moved into the page header, and the
   device name is now the page title instead of "Gerät im Detail". Covers,
