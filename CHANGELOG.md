@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+## 0.1.66 — 2026-11-25
+
+_Panel app 0.1.66._
+
 - **No more periodic flicker on Favoriten, Geräte, room and detail pages.**
   Every KNX telegram, including cyclic values from objects not shown, used to
   rebuild the whole page. Each rebuild laid the tiles out 1 px differently for
