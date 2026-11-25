@@ -762,7 +762,7 @@ abstract class DeviceCardScreens extends HomeScreens {
         String name=entityModel(id).optString("name", a.optString("friendly_name", id)), summary=a.optString("summary"),
                 label=a.optString("label"), domain=EntitySync.domain(id);
         // Calendar-style sensors (e.g. the next waste collection) carry their own text.
-        String text=!summary.isEmpty()&&!label.isEmpty()?summary+" · "+label
+        String text=SensorPresentation.event(state)!=null?summary.trim()+" · "+label.trim()
                 :name+" · "+(domain.equals("sensor")||domain.equals("binary_sensor")?SensorPresentation.value(id, state)
                 :StateLabels.display(state.optString("state")));
         boolean alert=domain.equals("binary_sensor")&&state.optString("state").equals("on")

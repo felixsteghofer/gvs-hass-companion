@@ -19,6 +19,12 @@ final class HomeStatsTest {
         check(result.status.get("room").equals("21,5 °C"), "Room temperature in German format");
         check(result.lightsOn.get("room")==1&&!result.lightsOn.containsKey("other"), "Lights on are counted per room");
         check(!HomeLayout.eligible(new JSONObject().put("room", "room").put("badge_only", true)), "Badge-only entities stay out of rooms");
+        JSONObject bins=new JSONObject().put("state", "5").put("attributes", new JSONObject().put("summary", "Restmüll ")
+                .put("label", "In 5 Tagen").put("start_time", "2026-11-30 00:00:00"));
+        check(String.join("|", SensorPresentation.event(bins)).equals("Restmüll|In 5 Tagen")
+                &&SensorPresentation.eventDay(bins).equals("Montag, 30. November"), "Event sensors show their text and day");
+        check(SensorPresentation.event(new JSONObject().put("attributes", new JSONObject().put("summary", "x")))==null
+                &&SensorPresentation.eventDay(new JSONObject()).isEmpty(), "Other sensors are not events");
         roomActivity();
         knxDuplicates();
         names();

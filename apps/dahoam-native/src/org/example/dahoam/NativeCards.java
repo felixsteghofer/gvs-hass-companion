@@ -845,6 +845,22 @@ final class NativeCards {
             if (available) binaryHistory(c, entity, kind, now, age);
             return;
         }
+        String[] event=available?SensorPresentation.event(reported):null;
+        if (event!=null) {
+            // An upcoming event: its name and when, not the raw countdown number and its chart.
+            TextView name=text(activity, event[0], 44, TEXT);
+            name.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+            name.setMaxLines(2);
+            c.addView(name);
+            gap(c, 6);
+            c.addView(text(activity, event[1], 26, CYAN));
+            String day=SensorPresentation.eventDay(reported);
+            if (!day.isEmpty()) {
+                gap(c, 6);
+                c.addView(text(activity, day, 16, MUTED));
+            }
+            return;
+        }
         LinearLayout figure=row(activity);
         figure.setGravity(Gravity.BOTTOM);
         String number=value, suffix="";
@@ -873,7 +889,8 @@ final class NativeCards {
         c.addView(stats);
         ChartView view=new ChartView(activity, false);
         gap(c, 8);
-        c.addView(view, new LinearLayout.LayoutParams(-1, dp(activity, 210)));
+        // 150 dp keeps value, statistics, chart, caption and room on one screen at the 125 % control size.
+        c.addView(view, new LinearLayout.LayoutParams(-1, dp(activity, 150)));
         TextView status=text(activity, "Verlauf der letzten 24 Stunden wird geladen …", 12, MUTED);
         c.addView(status);
         Instant end=now.truncatedTo(java.time.temporal.ChronoUnit.MINUTES), start=end.minusMillis(SensorHistory.DAY);

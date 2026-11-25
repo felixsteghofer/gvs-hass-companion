@@ -14,6 +14,24 @@ final class SensorPresentation {
                 .stripTrailingZeros().toPlainString().replace('.', ',');
     }
 
+    /** Calendar-style sensors (e.g. the next waste collection) carry text in ``summary`` and ``label``; null otherwise. */
+    static String[] event(JSONObject state) {
+        JSONObject a=HaCommands.attrs(state);
+        String summary=a.optString("summary").trim(), label=a.optString("label").trim();
+        return summary.isEmpty()||label.isEmpty()?null:new String[]{summary, label};
+    }
+
+    /** ``start_time`` of such an event as "Sonntag, 30. November", or "" when absent or unreadable. */
+    static String eventDay(JSONObject state) {
+        String start=HaCommands.attrs(state).optString("start_time");
+        try {
+            return LocalDate.parse(start.length()>=10?start.substring(0, 10):start)
+                    .format(DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMAN));
+        } catch (Exception unreadable) {
+            return "";
+        }
+    }
+
     static String value(String entity, JSONObject state) {
         if (!available(state)) return state==null?"Nicht verfügbar":StateLabels.display(state.optString("state"));
         JSONObject a=HaCommands.attrs(state);
