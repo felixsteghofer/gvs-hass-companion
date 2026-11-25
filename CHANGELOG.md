@@ -7,6 +7,15 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- **No more periodic flicker on Favoriten, Geräte, room and detail pages.**
+  Every KNX telegram, including cyclic values from objects not shown, used to
+  rebuild the whole page. Each rebuild laid the tiles out 1 px differently for
+  one frame, so a title such as "Wohnbereich Licht" briefly jumped to one line
+  about every 10 s, and the cover bars re-animated. These pages now refresh
+  only for the KNX objects they show, and for connection changes.
+- **KNX details use the same name as the tile.** An unnamed ETS placeholder
+  such as "..." shows as "Licht 1.8".
+
 ## 0.1.65 — 2026-11-25
 
 _Panel app 0.1.65._

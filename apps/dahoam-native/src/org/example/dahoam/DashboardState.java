@@ -132,6 +132,9 @@ abstract class DashboardState extends Activity implements Knx.Listener, Ha.Liste
     final Set<String> ordinaryHaEntities=new HashSet<>();
 
     final Set<String> displayedHaEntities=new HashSet<>(), conditionEntities=new HashSet<>();
+    /** KNX objects the current page shows; a page that summarises all of KNX (Home) sets displaysAllKnx instead. */
+    final Set<String> displayedKnx=new HashSet<>();
+    boolean displaysAllKnx;
 
     int displayedStateCount;
 

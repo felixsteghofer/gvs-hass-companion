@@ -92,6 +92,7 @@ abstract class DeviceCardScreens extends HomeScreens {
         JSONObject model=entityModel(entity);
         boolean local=!uid.isEmpty()||EntitySync.source(model).equals("knx");
         if (uid.isEmpty()&&local) uid=model.optString("knx_uid");
+        if (!uid.isEmpty()) displayedKnx.add(uid);
         if (!entity.isEmpty()) {
             displayedHaEntities.add(entity);
             ordinaryHaEntities.add(entity);
@@ -462,6 +463,7 @@ abstract class DeviceCardScreens extends HomeScreens {
         JSONArray lights=card.optJSONArray("lights");
         for (int i=0;lights!=null&&i<lights.length();i++) displayedHaEntities.add(lights.optString(i));
         boolean local=roomLightingLocal(card);
+        if (local) displaysAllKnx=true;
         String power=roomLightingPower(card);
         boolean ready=roomLightingReady(card), on=power.equals("on");
         RoomLightingViews.Local offline=local?new RoomLightingViews.Local(power,

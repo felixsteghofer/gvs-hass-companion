@@ -4,7 +4,6 @@ import org.json.JSONObject;
 
 /** Resolve presentation names without changing HA identity or KNX route metadata. */
 final class EntityNames {
-    /** Placeholder names such as "..." from ETS are no names; use the fallback instead. */
     /** Short label inside a room: "KNX Büro Felix Licht an" in Büro Felix reads "Licht an". Never returns an empty label. */
     static String inRoom(String name, String room) {
         String full=name==null?"":name.trim(), n=full;
@@ -15,6 +14,7 @@ final class EntityNames {
         return n.isEmpty()?full:n;
     }
 
+    /** Placeholder names such as "..." from ETS are no names; use the fallback instead. */
     static String readable(String name, String fallback) {
         String n=name==null?"":name.trim();
         return n.replaceAll("[.…·\\-_\\s]", "").isEmpty()?fallback:n;

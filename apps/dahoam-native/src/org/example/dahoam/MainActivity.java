@@ -728,6 +728,13 @@ public final class MainActivity extends SettingsScreens {
         if (bell!=null) bell.reset();
     }
 
+    /** KNX telegrams for objects the page does not show must not rebuild it: a rebuild re-lays out every tile. */
+    @Override public void knxChanged() {
+        Set<String> changes=knx.takeChanges();
+        if (changes!=null&&!displaysAllKnx&&Collections.disjoint(changes, displayedKnx)) return;
+        changed();
+    }
+
     @Override public void changed() {
         if (sipSettingsOpen()||modal||!layoutEditScope.isEmpty()||deviceSearchFocused()||refreshQueued||displayController!=null
                 &&displayController.isBlank()) return;
@@ -901,6 +908,9 @@ public final class MainActivity extends SettingsScreens {
         ordinaryHaEntities.clear();
         displayedHaEntities.clear();
         conditionEntities.clear();
+        displayedKnx.clear();
+        // Only these pages record the KNX objects they show; every other page refreshes on any KNX change.
+        displaysAllKnx=!Arrays.asList("favorites", "devices", "room", "detail").contains(page);
         homeRoomLabels.clear();
         homeRoomActivity.clear();
         homeSummaryLabels.clear();

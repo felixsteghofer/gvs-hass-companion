@@ -12,6 +12,10 @@ import java.util.concurrent.*;
 final class Knx {
     interface Listener {
         void changed();
+        /** A KNX change; objects() reports which values changed, null when it may affect anything (connection, acks). */
+        default void knxChanged() {
+            changed();
+        }
         void message(String text);
         default void feedback(String uid, int frame, String value, boolean initialSync) {}
 
@@ -167,8 +171,26 @@ final class Knx {
         }
     }
 
+    private final Set<String> changedObjects=java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private volatile boolean changedAll;
+
     void changed() {
-        ui.post(listener::changed);
+        changedAll=true;
+        ui.post(listener::knxChanged);
+    }
+
+    private void changed(Set<String> uids) {
+        changedObjects.addAll(uids);
+        ui.post(listener::knxChanged);
+    }
+
+    /** Objects whose values changed since the last call, or null if a general change (status, ack) happened. */
+    Set<String> takeChanges() {
+        boolean all=changedAll;
+        changedAll=false;
+        Set<String> result=new HashSet<>(changedObjects);
+        changedObjects.removeAll(result);
+        return all?null:result;
     }
 
     void message(String s) {
@@ -322,6 +344,7 @@ final class Knx {
         try {
             Protocol.Frame f=Protocol.parse(raw);
             boolean update=false;
+            Set<String> valueUids=new HashSet<>();
             lastRx=SystemClock.elapsedRealtime();
             if (Arrays.asList("init", "gset", "oset", "pset", "octrl").contains(f.command)) send(f.id, "ack", "result=0");
             if (f.command.equals("init")) {
@@ -374,7 +397,7 @@ final class Knx {
                 clock.receive(f.values, lastRx);
                 String uid=f.values.get("uid");
                 if (uid!=null&&!uid.equals("0.1")&&objects.has(uid)) {
-                    update=true;
+                    valueUids.add(uid);
                     Map<String, String> values=states.get(uid);
                     if (values==null) {
                         values=new ConcurrentHashMap<>();
@@ -392,6 +415,7 @@ final class Knx {
                 if (p!=null&&!"0".equals(f.values.get("result"))) message("KNX hat den Befehl abgelehnt");
             }
             if (update) changed();
+            else if (!valueUids.isEmpty()) changed(valueUids);
         } catch (Exception e) {
             message("Ungültige KNX-Antwort verworfen");
         }

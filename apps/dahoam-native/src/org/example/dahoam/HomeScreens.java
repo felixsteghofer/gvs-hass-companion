@@ -812,6 +812,7 @@ abstract class HomeScreens extends DashboardState {
     }
 
     LinearLayout knxCard(String id, String mappedEntity) {
+        displayedKnx.add(id);
         if (!page.equals("detail")) return compactDeviceCard(mappedEntity.isEmpty()?data("knx_only", id):data("entity_id", mappedEntity));
         JSONObject meta=knx.metadata(id), binding=config.binding(id);
         String fun=meta.optString("ofun"),
@@ -821,6 +822,8 @@ abstract class HomeScreens extends DashboardState {
         c.setContentDescription("KNX-Gerät: "+id);
         LinearLayout top=row(this);
         String category=Capabilities.category(fun);
+        // Same fallback as the tile: an ETS placeholder such as "..." becomes "Licht 1.8".
+        name=EntityNames.readable(name, (category.equals("Licht")?"Licht":category.equals("Beschattung")?"Beschattung":"Gerät")+" "+id);
         int tint=category.equals("Licht")?AMBER:category.equals("Raumklima")||KnxTypes.energy(fun)?GREEN:BLUE;
         View icon=Icons.view(this,
                 category.equals("Licht")?"lamp":category.equals("Beschattung")?"blinds":category.equals("Raumklima")?"climate":category.equals("Szenen")?"scene":KnxTypes.icon(fun, name),
