@@ -239,6 +239,13 @@ final class Ha {
         return ready&&profileCurrent&&p!=null?p.data.optJSONObject("shopping_list"):null;
     }
 
+    /** Entities the profile shows as badges on the Favoriten page, in order; empty without any. */
+    JSONArray badges() {
+        CompanionProfile p=companion;
+        JSONArray list=ready&&profileCurrent&&p!=null?p.data.optJSONArray("badges"):null;
+        return list==null?new JSONArray():list;
+    }
+
     private volatile JSONArray shoppingItems;
     /** Last list HA pushed for the current profile, or null before the first push. */
     JSONArray shoppingItems() {

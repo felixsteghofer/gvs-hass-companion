@@ -114,6 +114,8 @@ abstract class DashboardState extends Activity implements Knx.Listener, Ha.Liste
     String homeHiddenRooms="";
 
     TextView pageTitle;
+    /** Page-specific header controls (detail view: back, rotary hint, favorite, settings); cleared on every render. */
+    LinearLayout headerStart, headerEnd;
 
     ScrollView scrollView;
 
@@ -315,6 +317,7 @@ abstract class DashboardState extends Activity implements Knx.Listener, Ha.Liste
     abstract String roomLightingAction(JSONObject card, String requested);
     abstract LinearLayout haCard(JSONObject card);
     abstract void openDetails(JSONObject card);
+    abstract void favoriteBadges();
     abstract void closeDetails();
     abstract void detailView();
     abstract FrameLayout favoriteButton(boolean local, String id);
@@ -337,6 +340,7 @@ abstract class DashboardState extends Activity implements Knx.Listener, Ha.Liste
     abstract String rotaryFocus();
     abstract String rotaryScreen();
     abstract RotaryController.Binding rotaryBinding();
+    abstract String rotaryHintText(RotaryController.Binding knob);
     abstract void initRotary();
     abstract void simulateRotary(boolean clockwise);
     abstract void rotarySettings();

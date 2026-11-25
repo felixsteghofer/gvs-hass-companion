@@ -24,7 +24,8 @@ final class HomeLayout {
     static boolean eligible(JSONObject model) {
         return model!=null&&!model.optBoolean("hidden")
                 &&(EntitySync.source(model).equals("knx")||!model.optBoolean("disabled")&&!model.optBoolean("removed")
-                &&!model.optBoolean("hidden")&&!model.optBoolean("registry_hidden")&&!model.optBoolean("diagnostic"));
+                &&!model.optBoolean("hidden")&&!model.optBoolean("registry_hidden")&&!model.optBoolean("diagnostic")
+                &&!model.optBoolean("badge_only"));
     }
 
     static String room(Config config, JSONObject card) {

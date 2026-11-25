@@ -88,7 +88,8 @@ final class EntitySync {
                     .put("labels", e.optJSONArray("labels")==null?new JSONArray():e.optJSONArray("labels"))
                     .put("disabled", !e.isNull("disabled_by")&&!e.optString("disabled_by").isEmpty())
                     .put("registry_hidden", !e.isNull("hidden_by")&&!e.optString("hidden_by").isEmpty())
-                    .put("diagnostic", !e.isNull("entity_category")&&!e.optString("entity_category").isEmpty()).put("removed", false);
+                    .put("diagnostic", !e.isNull("entity_category")&&!e.optString("entity_category").isEmpty()).put("removed", false)
+                    .put("badge_only", e.optBoolean("dahoam_badge_only"));
             if (!m.optBoolean("icon_override")) m.put("icon", !e.isNull("icon")?e.optString("icon"):attrs==null?"":attrs.optString("icon"));
         }
         // State-only helpers and YAML entities may have no registry entry. Never infer their room from a name.

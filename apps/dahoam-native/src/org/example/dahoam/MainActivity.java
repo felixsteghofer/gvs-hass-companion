@@ -908,6 +908,8 @@ public final class MainActivity extends SettingsScreens {
         String title=page.equals("home")?"Zuhause":page.equals("room")?config.roomName(room):page.equals("detail")?(detailCard!=null
                 &&RoomLighting.is(detailCard)?"Beleuchtung":"Gerät im Detail"):page.equals("devices")?"Geräte":page.equals("favorites")?"Favoriten":page.equals("calendar")?"Kalender":page.equals("shopping")?"Einkaufsliste":page.equals("home_topic")?HomeLayout.title(homeTopic):"Einstellungen";
         pageTitle.setText(title);
+        headerStart.removeAllViews();
+        headerEnd.removeAllViews();
         String nextRotaryScope=rotaryScreen();
         if (!nextRotaryScope.equals(rotaryScope)) {
             rotaryScope=nextRotaryScope;
@@ -920,7 +922,7 @@ public final class MainActivity extends SettingsScreens {
                 ?(ha.mock?"   HA · SIMULATION":"   HA live"):"   HA offline"));
         badge.setTextColor(knx.live()?CYAN:MUTED);
         badge.setVisibility(page.equals("settings")?View.VISIBLE:View.GONE);
-        if (layoutDone!=null) layoutDone.setVisibility(layoutEditScope.isEmpty()?View.INVISIBLE:View.VISIBLE);
+        if (layoutDone!=null) layoutDone.setVisibility(!layoutEditScope.isEmpty()?View.VISIBLE:page.equals("detail")?View.GONE:View.INVISIBLE);
         LinearLayout calendarNav=navigationItems.get("calendar");
         if (calendarNav!=null) calendarNav.setVisibility(CalendarScreen.available(ha)||page.equals("calendar")?View.VISIBLE:View.GONE);
         updateShoppingNav();
@@ -1028,10 +1030,16 @@ public final class MainActivity extends SettingsScreens {
         LinearLayout.LayoutParams menuSize=new LinearLayout.LayoutParams(dp(this, 56), dp(this, 56));
         menuSize.rightMargin=dp(this, 12);
         header.addView(menuButton, menuSize);
+        headerStart=row(this);
+        header.addView(headerStart);
         String title=page.equals("home")?"Zuhause":page.equals("room")?config.roomName(room):page.equals("detail")?(detailCard!=null
                 &&RoomLighting.is(detailCard)?"Beleuchtung":"Gerät im Detail"):page.equals("devices")?"Geräte":page.equals("favorites")?"Favoriten":page.equals("calendar")?"Kalender":page.equals("shopping")?"Einkaufsliste":page.equals("home_topic")?HomeLayout.title(homeTopic):"Einstellungen";
         pageTitle=text(this, title, 28, TEXT);
+        pageTitle.setSingleLine(true);
+        pageTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         header.addView(pageTitle, new LinearLayout.LayoutParams(0, -2, 1));
+        headerEnd=row(this);
+        header.addView(headerEnd);
         badge=text(this, (knx.mock?(knx.live()?"KNX · SIMULATION · online":"KNX · SIMULATION · offline")
                 :(knx.live()?"● KNX verbunden":"○ KNX offline"))+(knx.interactionTest?" · Testmodus":"")+(ha.ready
                 ?(ha.mock?"   HA · SIMULATION":"   HA live"):"   HA offline"), 12, knx.live()?CYAN:MUTED);

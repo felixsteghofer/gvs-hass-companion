@@ -376,7 +376,7 @@ abstract class HomeScreens extends DashboardState {
         return ids;
     }
 
-    private boolean editingDevices(String scope) {
+    boolean editingDevices(String scope) {
         return layoutEditScope.equals("devices:"+scope);
     }
 
@@ -676,6 +676,7 @@ abstract class HomeScreens extends DashboardState {
             filter="Alle";
             inventoryDomain="";
             focusDevice="";
+            favoriteBadges();
             renderDeviceSelection(true);
             return;
         }
@@ -732,7 +733,7 @@ abstract class HomeScreens extends DashboardState {
         for (String id:entities) {
             JSONObject model=entityModel(id);
             if (!favorites&&!technical&&!EntitySync.source(model).equals("knx")
-                    &&(model.optBoolean("registry_hidden")||model.optBoolean("diagnostic"))) continue;
+                    &&(model.optBoolean("registry_hidden")||model.optBoolean("diagnostic")||model.optBoolean("badge_only"))) continue;
             if (deviceFilter(id)&&(editing||!model.optBoolean("hidden")&&panelLayout().shown(PanelLayout.entity(id)))
                     &&(!model.optBoolean("disabled")&&!model.optBoolean("removed")||EntitySync.source(model).equals("knx"))
                     &&(focusDevice.isEmpty()||focusDevice.equals(model.optString("device_id")))
@@ -828,6 +829,8 @@ abstract class HomeScreens extends DashboardState {
         ip.rightMargin=dp(this, 12);
         top.addView(icon, ip);
         TextView label=text(this, name, 17, TEXT);
+        label.setTag(DETAIL_TITLE);
+        top.setTag(DETAIL_HEADER);
         top.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
         sourceIndicator(top, "knx");
         c.addView(top);
@@ -1059,7 +1062,10 @@ abstract class HomeScreens extends DashboardState {
         TextView heading=text(this, title==null||title.isEmpty()?"Kein Titel gemeldet":title, 24, title==null||title.isEmpty()?MUTED:TEXT);
         heading.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
         heading.setMaxLines(2);
-        c.addView(heading);
+        // Title and state badges share one line so transport, volume and playlist fit without scrolling.
+        LinearLayout top=row(this);
+        top.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+        c.addView(top);
         String sub=String.join(" · ", Arrays.asList(artist, album).stream().filter(v->v!=null&&!v.isEmpty())
                 .collect(java.util.stream.Collectors.toList()));
         if (!sub.isEmpty()) {
@@ -1071,11 +1077,8 @@ abstract class HomeScreens extends DashboardState {
         if ("1".equals(playing)||"0".equals(playing)) badges.addView(mediaBadge("1".equals(playing)?"Spielt":"Pausiert", "1".equals(playing)?CYAN:MUTED));
         if ("1".equals(muted)) badges.addView(mediaBadge("Stumm", AMBER));
         if (playlist!=null&&!playlist.isEmpty()) badges.addView(mediaBadge(playlist, MUTED));
-        if (badges.getChildCount()>0) {
-            gap(c, 10);
-            c.addView(badges);
-        }
-        gap(c, 16);
+        if (badges.getChildCount()>0) top.addView(badges);
+        gap(c, 14);
         LinearLayout transport=row(this);
         mediaButton(transport, id, actions, "c03", "0", "previous", "Zurück");
         if ("1".equals(playing)) mediaButton(transport, id, actions, "c02", "0", "pause", "Pause");
@@ -1107,7 +1110,7 @@ abstract class HomeScreens extends DashboardState {
             extra.addView(chip);
         }
         if (extra.getChildCount()>0) {
-            settingsLabel(c, "Wiedergabe");
+            gap(c, 10);
             c.addView(extra);
         }
     }

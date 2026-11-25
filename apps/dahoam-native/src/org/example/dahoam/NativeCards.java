@@ -140,6 +140,8 @@ final class NativeCards {
         JSONObject titleModel=host.config().haEntities().optJSONObject(entity);
         if (titleModel!=null&&titleModel.optBoolean("name_override")&&!titleModel.optString("name").trim().isEmpty()) title=name(entity);
         TextView titleView=text(activity, title, 21, TEXT);
+        titleView.setTag(DETAIL_TITLE);
+        heading.setTag(DETAIL_HEADER);
         LinearLayout.LayoutParams titleParams=new LinearLayout.LayoutParams(0, -2, 1);
         titleParams.leftMargin=dp(activity, 12);
         heading.addView(titleView, titleParams);

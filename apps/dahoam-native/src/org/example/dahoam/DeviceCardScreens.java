@@ -550,6 +550,8 @@ abstract class DeviceCardScreens extends HomeScreens {
                 ||card.optBoolean("name_override")?card.optString("name"):a.optString("friendly_name",
                 m.optString("name", card.optString("name", entity)));
         TextView title=text(this, name, 16, TEXT);
+        title.setTag(DETAIL_TITLE);
+        top.setTag(DETAIL_HEADER);
         LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(0, -2, 1);
         np.leftMargin=dp(this, 12);
         top.addView(title, np);
@@ -679,24 +681,36 @@ abstract class DeviceCardScreens extends HomeScreens {
             go("home");
             return;
         }
-        LinearLayout toolbar=row(this);
-        toolbar.addView(button(this, "‹ Zurück", this::closeDetails));
+        // Back, rotary hint, favorite and settings sit in the page header and the device name is the page title,
+        // so the card itself starts right below the header and fits the screen without scrolling.
+        TextView back=button(this, "‹ Zurück", this::closeDetails);
+        LinearLayout.LayoutParams backSize=new LinearLayout.LayoutParams(-2, dp(this, 56));
+        backSize.rightMargin=dp(this, 16);
+        headerStart.addView(back, backSize);
         RotaryController.Binding knob=rotaryBinding();
         if (knob!=null) {
-            TextView hint=text(this,
-                    "Drehrad · "+knob.control.label+(knob.control.known()?" · "+knob.control.display(knob.control.increment)+" pro Schritt":" · Wert unbekannt"),
-                    12, MUTED);
-            hint.setContentDescription("Drehrad: "+knob.control.label);
-            LinearLayout.LayoutParams hintSize=new LinearLayout.LayoutParams(0, -2, 1);
-            hintSize.leftMargin=dp(this, 16);
-            toolbar.addView(hint, hintSize);
-        } else toolbar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+            // Knob icon plus the short target, so the device name in the title keeps its room.
+            LinearLayout hint=row(this);
+            hint.setGravity(Gravity.CENTER_VERTICAL);
+            hint.addView(Icons.view(this, "knob", MUTED, 20, false));
+            TextView label=text(this, rotaryHintText(knob), 12, MUTED);
+            label.setMaxWidth(dp(this, 190));
+            label.setMaxLines(2);
+            LinearLayout.LayoutParams labelSize=new LinearLayout.LayoutParams(-2, -2);
+            labelSize.leftMargin=dp(this, 6);
+            hint.addView(label, labelSize);
+            hint.setContentDescription("Drehrad: "+rotaryHintText(knob));
+            LinearLayout.LayoutParams hintSize=new LinearLayout.LayoutParams(-2, -2);
+            hintSize.leftMargin=dp(this, 12);
+            hintSize.rightMargin=dp(this, 8);
+            headerEnd.addView(hint, hintSize);
+        }
         String settingsEntity=detailCard.optString("entity_id"), uid=detailCard.optString("knx_only");
         if (!settingsEntity.isEmpty()||!uid.isEmpty()) {
             String owner=settingsEntity.isEmpty()?mappedOwner(uid):settingsEntity;
             boolean localFavorite=owner.isEmpty();
             String favoriteId=localFavorite?uid:owner;
-            toolbar.addView(favoriteButton(localFavorite, favoriteId));
+            headerEnd.addView(favoriteButton(localFavorite, favoriteId));
             FrameLayout settings=iconButton(this, "settings", MUTED, 32, "Geräteeinstellungen öffnen", ()->{
                 entitySettingsQuery=owner.isEmpty()?uid:owner;
                 entitySettingsOffset=0;
@@ -704,18 +718,76 @@ abstract class DeviceCardScreens extends HomeScreens {
                 go("settings");
             });
             settings.setTooltipText("Geräteeinstellungen");
-            toolbar.addView(settings);
+            headerEnd.addView(settings);
         }
-        content.addView(toolbar);
-        gap(content, 16);
-        if (detailCard.has("knx_only")) {
-            content.addView(knxCard(detailCard.optString("knx_only")));
-            return;
+        LinearLayout card=detailCard.has("knx_only")?knxCard(detailCard.optString("knx_only")):haCard(detailCard);
+        View heading=card.findViewWithTag(DETAIL_HEADER);
+        if (heading!=null) {
+            View name=heading.findViewWithTag(DETAIL_TITLE);
+            if (name instanceof TextView&&((TextView) name).getText().length()>0) {
+                pageTitle.setText(((TextView) name).getText());
+                heading.setVisibility(View.GONE);
+            }
         }
-        String entity=detailCard.optString("entity_id"), source=EntitySync.source(entityModel(entity));
-        JSONObject state=ha.states.get(entity), attributes=HaCommands.attrs(state);
-        String domain=EntitySync.domain(entity);
-        content.addView(haCard(detailCard));
+        content.addView(card);
+    }
+
+    /**
+     * Favoriten badges in the page header: read-only states chosen on the HA panel page. They use the header's free space,
+     * so the favorite tiles keep their height. Unavailable entities are left out until they report again.
+     */
+    void favoriteBadges() {
+        JSONArray ids=ha.badges();
+        if (ids.length()==0||editingDevices(PanelLayout.FAVORITES)) return;
+        LinearLayout line=row(this);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        for (int i=0;i<ids.length();i++) {
+            String id=ids.optString(i);
+            displayedHaEntities.add(id);
+            JSONObject state=ha.states.get(id);
+            if (SensorPresentation.available(state)) line.addView(favoriteBadge(id, state));
+        }
+        if (line.getChildCount()==0) return;
+        android.util.DisplayMetrics metrics=getResources().getDisplayMetrics();
+        float width=metrics.widthPixels/metrics.density-(sidebarVisible?244:0)-52-68-200;
+        HorizontalScrollView scroll=new HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.addView(line);
+        line.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+        headerEnd.addView(scroll, new LinearLayout.LayoutParams(Math.min(line.getMeasuredWidth(), dp(this, Math.max(120, width))), -2));
+    }
+
+    private View favoriteBadge(String id, JSONObject state) {
+        JSONObject a=HaCommands.attrs(state);
+        String name=entityModel(id).optString("name", a.optString("friendly_name", id)), summary=a.optString("summary"),
+                label=a.optString("label"), domain=EntitySync.domain(id);
+        // Calendar-style sensors (e.g. the next waste collection) carry their own text.
+        String text=!summary.isEmpty()&&!label.isEmpty()?summary+" · "+label
+                :name+" · "+(domain.equals("sensor")||domain.equals("binary_sensor")?SensorPresentation.value(id, state)
+                :StateLabels.display(state.optString("state")));
+        boolean alert=domain.equals("binary_sensor")&&state.optString("state").equals("on")
+                &&Arrays.asList("problem", "safety", "smoke", "gas", "moisture", "window", "door", "opening", "garage_door")
+                .contains(a.optString("device_class"));
+        int tone=alert?AMBER:CYAN;
+        LinearLayout chip=row(this);
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        chip.setPadding(dp(this, 14), 0, dp(this, 16), 0);
+        chip.setMinimumHeight(dp(this, 48));
+        chip.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22009fc7),
+                bg(alert?(AMBER&0x00ffffff)|0x26000000:PANEL, dp(this, 24)), null));
+        String feature=Icons.feature(entityModel(id).optString("icon", a.optString("icon")));
+        chip.addView(Icons.view(this, feature.isEmpty()?haIcon(id):feature, tone, 22, false));
+        TextView value=text(this, text, 15, TEXT);
+        value.setMaxLines(1);
+        LinearLayout.LayoutParams valueSize=new LinearLayout.LayoutParams(-2, -2);
+        valueSize.leftMargin=dp(this, 8);
+        chip.addView(value, valueSize);
+        chip.setContentDescription(text);
+        chip.setOnClickListener(v->openDetails(data("entity_id", id)));
+        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-2, dp(this, 48));
+        size.leftMargin=dp(this, 8);
+        chip.setLayoutParams(size);
+        return chip;
     }
 
     FrameLayout favoriteButton(boolean local, String id) {

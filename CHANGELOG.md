@@ -7,6 +7,23 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- **Device details fit on one screen** at the default control size. Back,
+  rotary hint, favorite and settings moved into the page header, and the
+  device name is now the page title instead of "Gerät im Detail". Covers,
+  climate, and HA and KNX media no longer need scrolling. All media buttons,
+  shuffle and repeat included, now fit beside the volume.
+- **Room lighting cards** use the same large Aus | Ein control as single
+  lights.
+- **The rotary hint is shorter**, for example "Lautstärke ±1 %". It names the
+  device when the knob controls another one.
+- **Favorites badges.** Choose entities under *Show on panel → Favorites
+  badges* on the panel page. They appear as small badges in the header of the
+  panel's Favoriten page, showing icon, name and state, and tapping one opens
+  its details. A sensor with `summary` and `label` attributes shows those, for
+  example "Restmüll · In 5 Tagen". Badge entities are read only. Unless they
+  are already shown, they stay out of Geräte and the room counts. Unavailable
+  badges are hidden.
+
 ## 0.1.62 — 2026-11-25
 
 _Panel app 0.1.62._

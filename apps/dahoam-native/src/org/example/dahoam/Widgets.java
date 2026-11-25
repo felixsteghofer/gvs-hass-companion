@@ -6,6 +6,9 @@ import android.view.*;
 import android.widget.*;
 
 final class Widgets {
+    /** Tags of a card's name row and name; the detail view moves the name into the page title and hides the row. */
+    static final String DETAIL_HEADER="detail-header", DETAIL_TITLE="detail-title";
+
     static int BG=0xfff8f9fb, PANEL=0xffffffff, TEXT=0xff22272e, MUTED=0xff717981, CYAN=0xff009fc7, LINE=0xffe4e8ec, BLUE=0xff4b7da5,
             AMBER=0xffed9c20, GREEN=0xff4c9573;
     static int NAV=0xffe5f4fa;

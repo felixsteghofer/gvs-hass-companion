@@ -103,29 +103,13 @@ final class RoomLightingViews {
             pair(c, section, control(c, "power", "Ein", false, local.on, ()->host.send("on", null)),
                     control(c, "power", "Aus", false, local.off, ()->host.send("off", null)));
         } else {
-            Switch toggle=new Switch(c);
-            toggle.setText(on?"Licht an":"Licht aus");
-            toggle.setTextColor(TEXT);
-            toggle.setTextSize(16);
-            toggle.setTextOn("Ein");
-            toggle.setTextOff("Aus");
-            toggle.setShowText(false);
-            toggle.setSwitchMinWidth(dp(c, 64));
-            toggle.setSwitchPadding(dp(c, 16));
-            toggle.setChecked(on);
-            toggle.setThumbTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}
-            }, new int[]{CYAN, MUTED}));
-            toggle.setTrackTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}
-            }, new int[]{NAV, LINE}));
-            toggle.setEnabled(local!=null?(on?local.off:local.on):ready&&!power.equals("unknown")
-                    &&card.optBoolean(on?"scene_off_allowed":"scene_on_allowed"));
-            toggle.setAlpha(toggle.isEnabled()?1:.35f);
-            toggle.setContentDescription(on?"Licht ausschalten":"Licht einschalten");
-            toggle.setOnCheckedChangeListener((button, checked)->{
-                toggle.setEnabled(false);
-                host.send(checked?"on":"off", null);
-            });
-            section.addView(toggle, new LinearLayout.LayoutParams(-1, dp(c, 56)));
+            // Same large Aus | Ein control as single lights; each half is only usable when its scene may run.
+            boolean canOn=local!=null?local.on:ready&&!power.equals("unknown")&&card.optBoolean("scene_on_allowed"),
+                    canOff=local!=null?local.off:ready&&!power.equals("unknown")&&card.optBoolean("scene_off_allowed");
+            View toggle=LightPanel.power(c, on?Boolean.TRUE:power.equals("off")?Boolean.FALSE:null, canOn||canOff,
+                    ()->{ if (canOn) host.send("on", null); }, ()->{ if (canOff) host.send("off", null); });
+            gap(section, 4);
+            section.addView(toggle, new LinearLayout.LayoutParams(-1, -2));
         }
         controls.addView(section);
         gap(controls, 12);

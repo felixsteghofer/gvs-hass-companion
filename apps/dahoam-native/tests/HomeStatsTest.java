@@ -18,6 +18,7 @@ final class HomeStatsTest {
                 "Stats honor locally hidden entities and domains");
         check(result.status.get("room").equals("21,5 °C"), "Room temperature in German format");
         check(result.lightsOn.get("room")==1&&!result.lightsOn.containsKey("other"), "Lights on are counted per room");
+        check(!HomeLayout.eligible(new JSONObject().put("room", "room").put("badge_only", true)), "Badge-only entities stay out of rooms");
         roomActivity();
         knxDuplicates();
         names();

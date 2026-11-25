@@ -112,8 +112,9 @@ final class MediaControls extends LinearLayout {
             left.addView(favorites, new LinearLayout.LayoutParams(-2, -2));
         }
         LinearLayout right=column(context);
-        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(dp(context, 400), -2);
-        rp.leftMargin=dp(context, 28);
+        // Narrower volume column and buttons keep all six transport buttons visible at 125 % control size.
+        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(dp(context, 340), -2);
+        rp.leftMargin=dp(context, 24);
         if (host.can("volume_set", json("volume_level", .05))) volume(right);
         else {
             LinearLayout steps=row(context);
@@ -180,8 +181,8 @@ final class MediaControls extends LinearLayout {
         touch.setEnabled(!busy);
         touch.setAlpha(busy?.4f:1);
         touch.setOnClickListener(v->host.send(action, payload));
-        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(dp(c, main?88:64), dp(c, main?88:64));
-        size.rightMargin=dp(c, 14);
+        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(dp(c, main?80:56), dp(c, main?80:56));
+        size.rightMargin=dp(c, 10);
         row.addView(touch, size);
     }
 

@@ -238,7 +238,10 @@ class DahoamPanel extends HTMLElement {
       root.innerHTML = `
         <div class="card"><h2>Entities on the panel</h2><p class="muted">Choose what appears on this panel. Areas, floors, devices and labels also include future additions.</p>
           <div id="targets"></div><ha-alert id="target-error" alert-type="error" role="alert" hidden></ha-alert><div class="actions"><ha-button appearance="accent" id="save-targets" class="primary" disabled>Save</ha-button><ha-button appearance="plain" id="reset-targets" disabled>Discard</ha-button></div></div>
-        <div class="card"><div class="row"><h2>Custom cards</h2><ha-button appearance="plain" id="add-card">Add custom card</ha-button></div><div id="cards"></div><div id="card-editor"></div></div>`;
+        <div class="card"><div class="row"><h2>Custom cards</h2><ha-button appearance="plain" id="add-card">Add custom card</ha-button></div><div id="cards"></div><div id="card-editor"></div></div>
+        <div class="card"><h2>Favorites badges</h2><p class="muted">A row of small read-only badges at the top of the panel’s <strong>Favoriten</strong> page, for example the next waste collection or a service warning. Each badge shows the entity’s icon, name and state; tapping one opens its details. A sensor with <code>summary</code> and <code>label</code> attributes shows those instead. Unavailable entities are hidden.</p>
+          <div id="badge-picker"></div><ha-alert id="badge-error" alert-type="error" role="alert" hidden></ha-alert>
+          <div class="actions"><ha-button appearance="accent" id="save-badges" disabled>Save</ha-button><ha-button appearance="plain" id="reset-badges" disabled>Discard</ha-button></div></div>`;
       root.querySelector("#save-targets").onclick = async () => {
         if (!this.draftTargets || this.savingTargets) return;
         const profile = this.profile, draft = this.draftTargets;
@@ -255,9 +258,46 @@ class DahoamPanel extends HTMLElement {
       root.querySelector("#add-card").onclick = () => this.editCard({name: "Room lighting", favorite: true, areas: [], exclude_entities: []}, "");
     }
     this.renderTargets(false);
+    this.renderBadges();
     root.querySelector("#cards").innerHTML = s.cards.length ? `<ul class="list">${s.cards.map((card) => `<li><div><strong>${esc(card.name)}</strong><small>${esc((card.areas || []).length)} room(s) · ${card.favorite ? "in Favorites" : "room only"}</small></div><div class="actions"><ha-button appearance="plain" data-edit="${esc(card.id)}">Edit</ha-button><ha-button appearance="plain" data-delete="${esc(card.id)}">Delete</ha-button></div></li>`).join("")}</ul>` : '<p class="muted">No custom cards yet.</p>';
     root.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => { const card = s.cards.find((x) => x.id === b.dataset.edit); this.editCard({...card, advanced: {relative_dimming: card.relative_dimming || {}}}, card.id); });
     root.querySelectorAll("[data-delete]").forEach((b) => b.onclick = async () => { const card = s.cards.find((x) => x.id === b.dataset.delete); if (await confirmAction(this, "Delete custom card", `Delete “${card.name}”? It disappears from the panel on its next sync; scenes and lights are not changed.`, "Delete")) this.call("dahoam/page/card_delete", {card_id: card.id, message: "Custom card deleted."}); });
+  }
+  /** Favoriten badges: an ordered entity list, saved as a whole. */
+  async renderBadges() {
+    const root = this.tabPanel("display"), saved = (this.state.badges || []).map((b) => b.entity_id);
+    const draft = this.badgeDraft, changed = !!draft && JSON.stringify(draft) !== JSON.stringify(saved);
+    const save = root.querySelector("#save-badges"), reset = root.querySelector("#reset-badges");
+    save.disabled = !changed || !!this.savingBadges; reset.disabled = !draft || !!this.savingBadges;
+    const error = root.querySelector("#badge-error");
+    error.textContent = this.badgeError || ""; error.hidden = !this.badgeError;
+    if (!save.onclick) {
+      save.onclick = async () => {
+        if (!this.badgeDraft || this.savingBadges) return;
+        this.savingBadges = true; this.badgeError = ""; this.renderBadges();
+        const ok = await this.call("dahoam/page/badges", {entity_ids: this.badgeDraft,
+          message: this.badgeDraft.length ? "Badges saved. The panel shows them on its next sync." : "Badges removed from the panel.",
+          onError: (detail) => { this.badgeError = detail; }});
+        this.savingBadges = false;
+        if (ok) this.badgeDraft = undefined;
+        this.renderBadges();
+      };
+      reset.onclick = () => { this.badgeDraft = undefined; this.badgeError = ""; this.renderBadges(); };
+    }
+    const holder = root.querySelector("#badge-picker");
+    if (!holder.firstChild) {
+      if (!(await loadForms())) { holder.innerHTML = '<p class="error">The entity picker could not be loaded. Reload the page and try again.</p>'; return; }
+      const picker = document.createElement("ha-selector");
+      picker.hass = this._hass; picker.selector = {entity: {multiple: true}}; picker.label = "Badges";
+      picker.addEventListener("value-changed", (event) => {
+        this.badgeDraft = (event.detail.value || []).filter(Boolean); this.badgeError = ""; this.renderBadges();
+      });
+      holder.append(picker);
+    }
+    const picker = holder.firstChild;
+    picker.hass = this._hass;
+    picker.value = this.badgeDraft ?? saved;
+    picker.disabled = !!this.savingBadges;
   }
   async renderTargets(force) {
     const root = this.tabPanel("display"), holder = root.querySelector("#targets");

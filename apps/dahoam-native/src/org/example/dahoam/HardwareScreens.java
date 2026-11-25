@@ -806,6 +806,12 @@ abstract class HardwareScreens extends EntitySettingsScreens {
         return selected==null?null:new RotaryController.Binding(target, rotaryRoute(target), rotaryScreen(), selected);
     }
 
+    /** Detail-header hint; names the target when the knob drives another device than the one shown. */
+    String rotaryHintText(RotaryController.Binding knob) {
+        String other=knob.target.equals(rotaryFocus())?"":rotaryName(knob.target)+" · ";
+        return other+knob.control.label+(knob.control.known()?" ±"+knob.control.display(knob.control.increment):" · Wert unbekannt");
+    }
+
     private String rotarySummary() {
         RotaryController.Binding binding=rotaryBinding();
         return binding==null?"Drehrad · Nicht belegt":rotaryName(binding.target)+" · "+binding.control.label;
