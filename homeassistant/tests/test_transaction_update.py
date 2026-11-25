@@ -94,3 +94,26 @@ def test_install_still_ends_in_test_mode_on_an_active_panel(tmp_path):
     run = subprocess.run(["sh", str(path), "install", job], env=env, capture_output=True, timeout=60)
     assert run.returncode == 0, run.stderr.decode()[-800:]
     assert (jobdir / "status").read_text().strip() == "installed_test_mode" and (files / "interaction-test").exists()
+
+
+def test_finished_jobs_drop_their_apk_copies(tmp_path):
+    path, job, jobdir, files, root, env = sandbox(tmp_path, "org.example.dahoam/.MainActivity")
+    jobs = root / "data/local/dahoam-installer/jobs"
+    def old(name, status):
+        folder = jobs / name; folder.mkdir()
+        (folder / "dahoam.apk").write_bytes(b"x"); (folder / "before.apk").write_bytes(b"y")
+        if status is not None:
+            (folder / "status").write_text(status + "\n")
+        os.utime(folder, (1, 1))
+        return folder
+    done, recovered, broken = old("a" * 32, "activated"), old("b" * 32, "recovered"), old("c" * 32, "recovery_failed")
+    stale = old("e" * 32, None)
+    pending = jobs / ("f" * 32); pending.mkdir(); (pending / "dahoam.apk").write_bytes(b"next")  # newer, not started
+    run = subprocess.run(["sh", str(path), "update", job], env=env, capture_output=True, timeout=60)
+    assert run.returncode == 0, run.stderr.decode()[-800:]
+    assert (jobdir / "status").read_text().strip() == "activated"
+    for folder in (done, recovered, stale, jobdir):
+        assert not (folder / "dahoam.apk").exists() and not (folder / "before.apk").exists(), folder.name
+    assert (broken / "before.apk").exists() and (broken / "dahoam.apk").exists()
+    assert (pending / "dahoam.apk").exists()
+    assert (done / "status").exists()

@@ -7,6 +7,13 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- **Panel app updates no longer fill the panel's storage.** Each update kept
+  a copy of the new APK and a backup of the old one (about 64 MB each) in its
+  job folder on the panel, and nothing removed them. After 25 updates, /data
+  was 93 % full: the 0.1.67 install, and then its rollback, failed with
+  `INSTALL_FAILED_INSUFFICIENT_STORAGE`, leaving GVS as Home. Finished jobs
+  now drop their APK copies. A job that still needs recovery keeps them.
+
 ## 0.1.67 — 2026-11-25
 
 _Panel app 0.1.67._

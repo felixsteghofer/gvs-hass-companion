@@ -98,6 +98,24 @@ finish() {
     rm -f "$BASE/active" "$BASE/maintenance"
     setprop sys.dahoam.install_validation ''
     rmdir "$BASE/lock" 2>/dev/null
+    prune_jobs
+}
+# Each job holds the new APK and a copy of the previous one (about 64 MB each). Once a job has ended
+# nothing reads them again; retained copies filled /data until installs failed with INSUFFICIENT_STORAGE.
+# A job that still needs recovery keeps its files; a job without status keeps its payload until it is
+# more than a day old (transferred but never started). Small status, log and marker files stay for diagnosis.
+prune_jobs() {
+    for j in "$BASE"/jobs/*; do
+        [ -d "$j" ] || continue
+        if [ "$j" != "$D" ]; then
+            case "$(cat "$j/status" 2>/dev/null)" in
+                activated|installed_test_mode|restored|recovered) ;;
+                '') [ -n "$(find "$j" -maxdepth 0 -mtime +1 2>/dev/null)" ] || continue ;;  # never started, abandoned
+                *) continue ;;
+            esac
+        fi
+        rm -f "$j/dahoam.apk" "$j/before.apk" "$j/before.apk.new"
+    done
 }
 recover() {
     # Reentrant: retained files are never consumed by recovery.
