@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+## 0.1.59 — 2026-11-25
+
+_Panel app 0.1.59._
+
 - **Lights** (HA and KNX): a large **Aus | Ein** switch that also works when the
   state is unknown, and brightness presets (10–100 %). KNX colour temperature
   uses the warm-to-cool gradient in Kelvin, like HA lights.
