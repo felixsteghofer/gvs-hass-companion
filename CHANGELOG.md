@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+## 0.1.64 — 2026-11-25
+
+_Panel app 0.1.64._
+
 - **Room lighting details fit on one screen** with color temperature shown.
   The card name is the page title, power and brightness sit side by side, and
   the rooms move to a footer line.

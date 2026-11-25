@@ -1,7 +1,7 @@
 {
   "domain": "dahoam",
   "name": "GVS Hass Companion",
-  "version": "0.1.63",
+  "version": "0.1.64",
   "config_flow": true,
   "dependencies": [
     "websocket_api",
