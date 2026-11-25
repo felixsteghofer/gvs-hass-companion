@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+## 0.1.61 — 2026-11-25
+
+_Panel app 0.1.61._
+
 - **Sensors** (HA): the detail shows the last 24 hours right away. Numbers get a
   large value with its age, Minimum/Durchschnitt/Maximum (time-weighted) and the
   chart. Binary sensors get a coloured state (open/detected in amber, closed in
