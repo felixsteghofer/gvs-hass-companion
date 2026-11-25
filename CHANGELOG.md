@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+## 0.1.65 — 2026-11-25
+
+_Panel app 0.1.65._
+
 - **Event sensors read as events.** A sensor with `summary` and `label`
   attributes, such as the next waste collection, shows "Restmüll", "In 5
   Tagen" and the day in its details, instead of a countdown number and chart.
