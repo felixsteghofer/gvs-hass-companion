@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+## 0.1.73 — 2026-12-02
+
+_Panel app 0.1.73._
+
 - **Room scenes: choose how they appear.** Each room shows its scenes as a
   *Leiste* (one row above the devices that scrolls sideways when there are
   more than four), as *Kacheln* after the devices, or not at all

@@ -1,4 +1,4 @@
-import {confirmAction, nativeCards} from "./ha-ui.js?v=0.1.72";
+import {confirmAction, nativeCards} from "./ha-ui.js?v=0.1.73";
 /* GVS Hass Companion panel page: overview, setup checklist and settings for one panel (admin only).
  * Route: /dahoam/<entry_id>/<tab>. Existing editors (mappings, doorbell, installer) are embedded. */
 const VERSION = new URL(import.meta.url).searchParams.get("v") || "dev";
