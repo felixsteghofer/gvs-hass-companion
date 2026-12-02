@@ -734,16 +734,20 @@ abstract class DeviceCardScreens extends HomeScreens {
         content.addView(card);
     }
 
-    /**
-     * Favoriten badges in the page header, set up on the panel while Favoriten is arranged. They use the header's free space,
-     * so the favorite tiles keep their height. Unavailable entities, and badges set to show only while active, are left out
-     * until they apply again.
-     */
     void favoriteBadges() {
-        JSONArray badges=FavoriteBadges.list(config);
-        if (editingDevices(PanelLayout.FAVORITES)) {
-            // While Favoriten is being arranged, the header offers the badge editor in place of the badges.
-            headerEnd.addView(button(this, badges.length()==0?"Badges hinzufügen":"Badges bearbeiten", this::editFavoriteBadges));
+        pageBadges(FavoriteBadges.FAVORITES, editingDevices(PanelLayout.FAVORITES));
+    }
+
+    /**
+     * A page's badges in its header (Favoriten, Zuhause or a room), set up on the panel while the page is arranged. They use
+     * the header's free space, so the tiles keep their height. Unavailable entities, and badges set to show only while
+     * active, are left out until they apply again.
+     */
+    void pageBadges(String page, boolean editing) {
+        JSONArray badges=FavoriteBadges.list(config, page);
+        if (editing) {
+            // While the page is being arranged, the header offers the badge editor in place of the badges.
+            headerEnd.addView(button(this, badges.length()==0?"Badges hinzufügen":"Badges bearbeiten", ()->editPageBadges(page)));
             return;
         }
         if (badges.length()==0) return;
@@ -957,8 +961,13 @@ abstract class DeviceCardScreens extends HomeScreens {
         return config.roomName(model.optString("room"))+" · "+(EntitySync.source(model).equals("knx")?"KNX lokal":"Home Assistant")+" · "+id;
     }
 
-    /** HA entities known to the panel and local KNX objects that have no HA entity of their own. */
-    private List<String> badgeTargets() {
+    private String badgeTargetRoom(String target) {
+        return target.startsWith("knx:")?config.binding(target.substring(4)).optString("room")
+                :entityModel(target.substring(3)).optString("room");
+    }
+
+    /** HA entities known to the panel and local KNX objects without an HA entity; on a room page, that room's come first. */
+    private List<String> badgeTargets(String page) {
         List<String> targets=new ArrayList<>();
         Iterator<String> ids=config.haEntities().keys();
         while (ids.hasNext()) {
@@ -968,6 +977,10 @@ abstract class DeviceCardScreens extends HomeScreens {
         }
         for (String uid:visibleKnxIds()) if (mappedOwner(uid).isEmpty()) targets.add("knx:"+uid);
         targets.sort((a, b)->badgeTargetName(a).compareToIgnoreCase(badgeTargetName(b)));
+        if (page.startsWith("room:")) {
+            String own=page.substring(5);
+            targets.sort(Comparator.comparingInt(t->own.equals(badgeTargetRoom(t))?0:1));
+        }
         return targets;
     }
 
@@ -1124,9 +1137,11 @@ abstract class DeviceCardScreens extends HomeScreens {
      * Badges are edited as a whole: add, drag by the handle to sort, open one for alias, icon, tap and visibility, and
      * remove, then saved with the panel's own settings.
      */
-    void editFavoriteBadges() {
+    void editPageBadges(String page) {
+        String pageName=page.equals(FavoriteBadges.FAVORITES)?"Favoriten":page.equals(FavoriteBadges.HOME)?"Zuhause"
+                :config.roomName(page.substring(5));
         List<JSONObject> draft=new ArrayList<>();
-        JSONArray saved=FavoriteBadges.list(config);
+        JSONArray saved=FavoriteBadges.list(config, page);
         for (int i=0;i<saved.length();i++) {
             JSONObject b=saved.optJSONObject(i);
             try {
@@ -1136,7 +1151,7 @@ abstract class DeviceCardScreens extends HomeScreens {
             }
         }
         LinearLayout form=form();
-        form.addView(text(this, "Kleine Anzeigen oben auf der Seite Favoriten. Am Griff ziehen zum Sortieren, antippen für Alias, "
+        form.addView(text(this, "Kleine Anzeigen oben auf der Seite "+pageName+". Am Griff ziehen zum Sortieren, antippen für Alias, "
                 +"Symbol und Aktion. KNX-Geräte zeigen ihren lokalen KNX-Wert, auch ohne Home Assistant.", 13, MUTED));
         gap(form, 12);
         LinearLayout rows=column(this);
@@ -1193,7 +1208,7 @@ abstract class DeviceCardScreens extends HomeScreens {
             }
             if (draft.size()<FavoriteBadges.MAX) rows.addView(button(this, "+ Badge hinzufügen", ()->{
                 List<PickerSearch.Item> items=new ArrayList<>();
-                for (String target:badgeTargets()) {
+                for (String target:badgeTargets(page)) {
                     boolean used=false;
                     for (JSONObject b:draft) used|=b.optString("target").equals(target);
                     if (!used) items.add(new PickerSearch.Item(target, badgeTargetName(target), badgeTargetDetail(target)));
@@ -1210,7 +1225,7 @@ abstract class DeviceCardScreens extends HomeScreens {
             else rows.addView(text(this, "Höchstens "+FavoriteBadges.MAX+" Badges.", 13, MUTED));
         };
         rebuild[0].run();
-        AlertDialog dialog=settingsDialog(this).setTitle("Badges auf Favoriten").setView(scroll)
+        AlertDialog dialog=settingsDialog(this).setTitle("Badges · "+pageName).setView(scroll)
                 .setPositiveButton("Speichern", null).setNegativeButton("Abbrechen", null).create();
         dialog.setOnDismissListener(d->{
             if (order[0]!=null) order[0].close();
@@ -1219,7 +1234,7 @@ abstract class DeviceCardScreens extends HomeScreens {
             try {
                 JSONArray next=new JSONArray();
                 for (JSONObject b:draft) next.put(b);
-                savePreferences("panel_cards", FavoriteBadges.withBadges(config.data.optJSONObject("panel_cards"), next));
+                savePreferences("panel_cards", FavoriteBadges.withBadges(config.data.optJSONObject("panel_cards"), page, next));
                 dialog.dismiss();
                 render();
             } catch (Exception invalid) {

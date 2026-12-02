@@ -195,6 +195,9 @@ final class Config {
             clock.put("room", "");
             if (clock.optBoolean("enabled")&&!clock.optBoolean("favorite")&&!clock.optBoolean("home")) clock.put("home", true);
         }
+        // The room's own badges go with it.
+        JSONObject cards=data.optJSONObject("panel_cards");
+        if (cards!=null) data.put("panel_cards", FavoriteBadges.withoutRoom(cards, id));
         Iterator<String> entities=haEntities().keys();
         while (entities.hasNext()) {
             JSONObject e=haEntities().getJSONObject(entities.next());

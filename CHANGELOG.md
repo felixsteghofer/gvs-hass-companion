@@ -22,6 +22,14 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 - **Badges show their state.** Badges for devices that are on or open light up
   amber, and devices that are off are dimmed. The badge row fades at the edge
   when more badges are hidden.
+- **Badges on Zuhause and in every room.** Each room and the *Zuhause* page
+  can have their own badges, set up like on *Favoriten*: arrange the page
+  (long-press a room tile on *Zuhause*, or a device in a room), then tap
+  *Badges bearbeiten*. In a room, the picker lists that room's devices first.
+  Removing a room removes its badges.
+- **Room header.** A back arrow before the room name returns to *Zuhause*,
+  in place of the *‹ Alle Räume* button. *Raum bearbeiten* appears only while
+  the room is arranged, next to *Badges bearbeiten*.
 - **Dialogs match the panel style.** Confirmations, pickers and forms across
   settings, cameras, SIP, lighting, energy and the KNX device form now use the
   panel's light or dark dialog style. The KNX device form has labelled fields.

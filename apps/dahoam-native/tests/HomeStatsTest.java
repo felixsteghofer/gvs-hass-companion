@@ -92,6 +92,33 @@ final class HomeStatsTest {
                 &&FavoriteBadges.knxActive("1", new HashMap<>())==null, "KNX lights are active while on");
         check(!FavoriteBadges.visible(badge, false)&&FavoriteBadges.visible(badge, true)&&FavoriteBadges.visible(badge, null)
                 &&FavoriteBadges.visible(FavoriteBadges.item("ha:light.a", ""), false), "Only-while-active hides off badges only");
+        JSONObject cards=FavoriteBadges.withBadges(new JSONObject().put("badges", new JSONArray().put(FavoriteBadges.item("ha:a.fav", ""))),
+                FavoriteBadges.HOME, new JSONArray().put(FavoriteBadges.item("ha:a.home", "")));
+        cards=FavoriteBadges.withBadges(cards, FavoriteBadges.room("local:k1"), new JSONArray().put(badge));
+        Config pages=Config.empty();
+        pages.data.put("panel_cards", cards);
+        Config.validate(pages.data);
+        check(FavoriteBadges.list(pages).getJSONObject(0).getString("target").equals("ha:a.fav")
+                &&FavoriteBadges.list(pages, FavoriteBadges.HOME).getJSONObject(0).getString("target").equals("ha:a.home")
+                &&FavoriteBadges.list(pages, "room:local:k1").getJSONObject(0).getString("tap").equals("toggle")
+                &&FavoriteBadges.list(pages, "room:other").length()==0, "Favoriten, Zuhause and each room keep their own badges");
+        JSONObject noHome=FavoriteBadges.withBadges(cards, FavoriteBadges.HOME, new JSONArray());
+        check(!noHome.getJSONObject("page_badges").has("home")&&noHome.has("badges"), "Clearing a page drops only that page");
+        check(!FavoriteBadges.withBadges(FavoriteBadges.withoutRoom(noHome, "local:k1"), FavoriteBadges.FAVORITES, new JSONArray())
+                .has("page_badges"), "An empty page map is removed");
+        pages.data.put("rooms", new JSONArray().put(new JSONObject().put("id", "local:k1").put("name", "Küche")));
+        pages.removeRoom("local:k1");
+        check(FavoriteBadges.list(pages, "room:local:k1").length()==0&&FavoriteBadges.list(pages, FavoriteBadges.HOME).length()==1,
+                "Removing a room removes its badges only");
+        for (String bad:new String[]{"{page_badges:[]}", "{page_badges:{favorites:[]}}", "{page_badges:{'room:':[]}}",
+                "{page_badges:{home:{}}}", "{page_badges:{home:[{target:'x'}]}}"}) {
+            try {
+                PanelCards.validate(new JSONObject(bad));
+                check(false, "Invalid page badges rejected: "+bad);
+            } catch (JSONException expected) {
+                // rejected
+            }
+        }
         List<JSONObject> order=new ArrayList<>();
         for (String t:new String[]{"ha:a.a", "ha:a.b", "ha:a.c"}) order.add(FavoriteBadges.item(t, ""));
         check(FavoriteBadges.move(order, "ha:a.a", "ha:a.c", true)&&order.get(2).getString("target").equals("ha:a.a")

@@ -324,6 +324,7 @@ abstract class DashboardState extends Activity implements Knx.Listener, Ha.Liste
     abstract LinearLayout haCard(JSONObject card);
     abstract void openDetails(JSONObject card);
     abstract void favoriteBadges();
+    abstract void pageBadges(String page, boolean editing);
     abstract void closeDetails();
     abstract void detailView();
     abstract FrameLayout favoriteButton(boolean local, String id);

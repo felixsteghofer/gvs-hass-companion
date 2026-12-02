@@ -15,6 +15,7 @@ import static org.example.dahoam.Widgets.*;
 /** Home, rooms, floors, device lists and the KNX inventory. */
 abstract class HomeScreens extends DashboardState {
     void home() {
+        pageBadges(FavoriteBadges.HOME, layoutEditScope.equals("locations"));
         if (config.rooms().length()==0) {
             addHomeClock(content);
             empty("Dein Zuhause einrichten", "Etagen und Räume am Tablet anlegen oder aus Home Assistant übernehmen.");
@@ -498,12 +499,24 @@ abstract class HomeScreens extends DashboardState {
         });
     }
 
+    /**
+     * A room: a back arrow before the room name returns to Zuhause, like the sidebar's Zuhause entry. Room settings and the
+     * badge editor appear only while the room is arranged (long-press a device).
+     */
     void roomView() {
-        LinearLayout links=row(this);
-        links.addView(button(this, "‹ Alle Räume", ()->go("home")));
-        links.addView(button(this, "Raum bearbeiten", ()->editRoom(room)));
-        content.addView(links);
-        gap(content, 12);
+        View back=Icons.view(this, "chevron-left", MUTED, 32, false);
+        back.setPadding(dp(this, 12), dp(this, 12), dp(this, 12), dp(this, 12));
+        back.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22009fc7),
+                bg(PANEL, dp(this, 12)), null));
+        back.setContentDescription("Zurück zu Zuhause");
+        back.setTooltipText("Zurück zu Zuhause");
+        back.setOnClickListener(v->go("home"));
+        LinearLayout.LayoutParams backSize=new LinearLayout.LayoutParams(dp(this, 56), dp(this, 56));
+        backSize.rightMargin=dp(this, 12);
+        headerStart.addView(back, backSize);
+        boolean editing=editingDevices(room);
+        if (editing) headerEnd.addView(button(this, "Raum bearbeiten", ()->editRoom(room)));
+        pageBadges(FavoriteBadges.room(room), editing);
         renderRoomDevices();
     }
 

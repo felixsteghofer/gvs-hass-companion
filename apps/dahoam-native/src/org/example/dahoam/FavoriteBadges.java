@@ -4,7 +4,8 @@ import org.json.*;
 import java.util.*;
 
 /**
- * Favoriten badges, owned by the panel: an ordered list in panel_cards.badges of
+ * Page badges, owned by the panel. Favoriten keeps its list in panel_cards.badges; Zuhause and each room keep theirs in
+ * panel_cards.page_badges under "home" or "room:&lt;room id&gt;". Each list is ordered and holds
  * {"target": "ha:&lt;entity_id&gt;" | "knx:&lt;uid&gt;", "name"?, "tap"?, "icon"?, "show"?}. The name is an optional alias.
  * A KNX target is a local KNX object; an HA entity whose control source is KNX also reads KNX.
  * Optional keys are left out at their default: tap automatic (run scenes, else details), icon automatic, always shown.
@@ -12,6 +13,9 @@ import java.util.*;
  */
 final class FavoriteBadges {
     static final int MAX=12, MAX_ALIAS=40;
+    /** Page keys: Favoriten, Zuhause, or {@link #room(String)}. */
+    static final String FAVORITES="favorites", HOME="home";
+    private static final java.util.regex.Pattern PAGE=java.util.regex.Pattern.compile("home|room:[^\\s]{1,128}");
     static final List<String> KEYS=Arrays.asList("target", "name", "tap", "icon", "show");
     /** Tap choices besides the automatic default; actions are offered only where the target supports them. */
     static final List<String> TAPS=Arrays.asList("details", "none", "toggle", "on", "off", "open", "close", "stop", "play", "pause",
@@ -28,9 +32,19 @@ final class FavoriteBadges {
 
     private FavoriteBadges() {}
 
+    static String room(String id) {
+        return "room:"+id;
+    }
+
     static JSONArray list(Config config) {
+        return list(config, FAVORITES);
+    }
+
+    /** The badges of one page; an empty list when it has none. */
+    static JSONArray list(Config config, String page) {
         JSONObject cards=config.data.optJSONObject("panel_cards");
-        JSONArray badges=cards==null?null:cards.optJSONArray("badges");
+        JSONObject pages=cards==null?null:cards.optJSONObject("page_badges");
+        JSONArray badges=cards==null?null:page.equals(FAVORITES)?cards.optJSONArray("badges"):pages==null?null:pages.optJSONArray(page);
         return badges==null?new JSONArray():badges;
     }
 
@@ -152,11 +166,46 @@ final class FavoriteBadges {
 
     /** A copy of the panel_cards section with these badges; an empty list removes the key. */
     static JSONObject withBadges(JSONObject panelCards, JSONArray badges) throws JSONException {
+        return withBadges(panelCards, FAVORITES, badges);
+    }
+
+    /** A copy of the panel_cards section with this page's badges; an empty list removes the page (and an empty map). */
+    static JSONObject withBadges(JSONObject panelCards, String page, JSONArray badges) throws JSONException {
         JSONObject next=JsonTree.copy(panelCards==null?new JSONObject():panelCards);
-        if (badges.length()==0) next.remove("badges");
-        else next.put("badges", new JSONArray(badges.toString()));
-        validate(next.optJSONArray("badges"));
+        if (page.equals(FAVORITES)) {
+            if (badges.length()==0) next.remove("badges");
+            else next.put("badges", new JSONArray(badges.toString()));
+            validate(next.optJSONArray("badges"));
+            return next;
+        }
+        if (!PAGE.matcher(page).matches()) throw new JSONException("Invalid badge page");
+        JSONObject pages=next.optJSONObject("page_badges");
+        if (pages==null) pages=new JSONObject();
+        if (badges.length()==0) pages.remove(page);
+        else pages.put(page, new JSONArray(badges.toString()));
+        if (pages.length()==0) next.remove("page_badges");
+        else next.put("page_badges", pages);
+        validatePages(next.opt("page_badges"));
         return next;
+    }
+
+    /** A copy without the badges of a removed room; the same object when it had none. */
+    static JSONObject withoutRoom(JSONObject panelCards, String roomId) throws JSONException {
+        JSONObject pages=panelCards==null?null:panelCards.optJSONObject("page_badges");
+        if (pages==null||!pages.has(room(roomId))) return panelCards;
+        return withBadges(panelCards, room(roomId), new JSONArray());
+    }
+
+    static void validatePages(Object pages) throws JSONException {
+        if (pages==null) return;
+        if (!(pages instanceof JSONObject)) throw new JSONException("Invalid page badges");
+        Iterator<String> keys=((JSONObject) pages).keys();
+        while (keys.hasNext()) {
+            String key=keys.next();
+            if (!PAGE.matcher(key).matches()||!(((JSONObject) pages).opt(key) instanceof JSONArray))
+                throw new JSONException("Invalid page badges");
+            validate(((JSONObject) pages).getJSONArray(key));
+        }
     }
 
     static void validate(JSONArray badges) throws JSONException {

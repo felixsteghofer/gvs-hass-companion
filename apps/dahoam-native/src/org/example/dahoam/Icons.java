@@ -121,6 +121,9 @@ final class Icons extends View {
             case "chevron-right":
                 path(9, 5, 16, 12, 9, 19);
                 break;
+            case "chevron-left":
+                path(15, 5, 8, 12, 15, 19);
+                break;
             case "stop":
                 rect(6, 6, 18, 18);
                 break;
