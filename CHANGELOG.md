@@ -7,6 +7,27 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- **Favorites badges: drag to sort.** In *Badges bearbeiten*, drag a badge by
+  its handle to a new place. Tapping the handle still offers *Nach vorn* and
+  *Nach hinten*.
+- **Choose what tapping a badge does.** Tap a badge in the editor to set its
+  tap action: automatic (as before), open details, nothing, or a direct
+  control the device offers, such as switching a light, opening a cover or
+  running a scene. Actions that need confirmation still ask. A long press
+  always opens details.
+- **Choose a badge icon.** Pick one from the icon grid, or keep *Auto*.
+- **Show only while active.** A badge for a light, switch, cover, window
+  sensor, player and similar can be set to appear only while it is on or
+  open.
+- **Badges show their state.** Badges for devices that are on or open light up
+  amber, and devices that are off are dimmed. The badge row fades at the edge
+  when more badges are hidden.
+
+- **The calendar opens on today.** Opening *Kalender* always starts on
+  today's date, even if you browsed elsewhere last time. While it stays open,
+  the day you picked stays selected; at midnight only the "today" marker
+  moves.
+
 ## 0.1.70 — 2026-11-25
 
 _Panel app 0.1.70._

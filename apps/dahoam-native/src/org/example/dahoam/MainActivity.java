@@ -862,6 +862,7 @@ public final class MainActivity extends SettingsScreens {
     }
 
     void go(String p) {
+        if (p.equals("calendar")&&page.equals(p)&&calendarScreen!=null) calendarScreen.resetFocus();
         layoutEditScope="";
         inventoryDomain="";
         focusDevice="";
@@ -940,6 +941,7 @@ public final class MainActivity extends SettingsScreens {
         if (calendarNav!=null) calendarNav.setVisibility(CalendarScreen.available(ha)||page.equals("calendar")?View.VISIBLE:View.GONE);
         updateShoppingNav();
         String selectedNav=page.equals("home_topic")||page.equals("room")?"home":page;
+        boolean openingCalendar=page.equals("calendar")&&!activeNav.equals("calendar");
         if (!activeNav.equals(selectedNav)) {
             activeNav=selectedNav;
             for (Map.Entry<String, LinearLayout> e:navigationItems.entrySet()) {
@@ -976,7 +978,7 @@ public final class MainActivity extends SettingsScreens {
                 deviceView(true);
                 break;
             case "calendar":
-                calendarView();
+                calendarView(openingCalendar);
                 break;
             case "shopping":
                 shoppingView();
@@ -1082,7 +1084,6 @@ public final class MainActivity extends SettingsScreens {
         setContentView(displayController==null?root:displayController.wrap(root));
     }
 
-    private CalendarScreen calendarScreen;
     private ShoppingScreen shoppingScreen;
     private TextView shoppingCount;
 
@@ -1117,7 +1118,8 @@ public final class MainActivity extends SettingsScreens {
         shoppingScreen.build(content);
     }
 
-    private void calendarView() {
+    private void calendarView(boolean opening) {
+        if (opening&&calendarScreen!=null) calendarScreen.resetFocus();
         if (!CalendarScreen.available(ha)) {
             LinearLayout panel=card(this);
             panel.addView(Icons.view(this, "calendar", MUTED, 40, false));

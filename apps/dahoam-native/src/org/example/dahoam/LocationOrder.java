@@ -115,9 +115,19 @@ final class LocationOrder {
     private Entry hit() {
         if (active==null) return null;
         Rect visible=new Rect();
-        for (Entry entry:entries) if (compatible(active, entry)&&entry.target.getGlobalVisibleRect(visible)
+        for (Entry entry:entries) if (compatible(active, entry)&&screenRect(entry.target, visible)
                 &&visible.contains((int) pointerX, (int) pointerY)) return entry;
         return null;
+    }
+
+    /** The visible part of a view in screen coordinates, like the pointer; a dialog's window does not start at the screen origin. */
+    private static boolean screenRect(View view, Rect visible) {
+        if (!view.getGlobalVisibleRect(visible)) return false;
+        int[] screen=new int[2], window=new int[2];
+        view.getLocationOnScreen(screen);
+        view.getLocationInWindow(window);
+        visible.offset(screen[0]-window[0], screen[1]-window[1]);
+        return true;
     }
 
     private boolean after(Entry entry) {

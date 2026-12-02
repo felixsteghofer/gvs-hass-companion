@@ -20,11 +20,14 @@ abstract class DashboardState extends Activity implements Knx.Listener, Ha.Liste
 
     final List<ClockCard> visibleClocks=new ArrayList<>();
 
+    CalendarScreen calendarScreen;
+
     final Runnable clockTick=new Runnable() {
         public void run() {
             if (!rotaryResumed) return;
             if (displayController==null||!displayController.isBlank()) for (ClockCard card:visibleClocks) card.update(knx.clock,
                     knx.live());
+            if (page.equals("calendar")&&calendarScreen!=null) calendarScreen.refreshToday();
             handler.postDelayed(this, 1000-System.currentTimeMillis()%1000);
         }
     };

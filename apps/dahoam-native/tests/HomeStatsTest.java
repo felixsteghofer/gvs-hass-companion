@@ -57,9 +57,47 @@ final class HomeStatsTest {
         check(SensorPresentation.badge("sensor.bins", "Nächste Mülltonne", bins).equals("Restmüll · In 5 Tagen"), "Event badge text");
         check(SensorPresentation.badge("sensor.t", "Bad", new JSONObject().put("state", "21.5").put("attributes",
                 new JSONObject().put("unit_of_measurement", "°C"))).equals("Bad · 21,5 °C"), "Value badge text");
+        badgeOptions();
         roomActivity();
         knxDuplicates();
         names();
+    }
+
+    static void badgeOptions() throws Exception {
+        JSONObject badge=FavoriteBadges.with(FavoriteBadges.with(FavoriteBadges.with(FavoriteBadges.item("ha:light.flur", "Flur"),
+                "tap", "toggle"), "icon", "lamp"), "show", "active");
+        FavoriteBadges.validate(new JSONArray().put(badge));
+        check(badge.getString("tap").equals("toggle")&&badge.getString("icon").equals("lamp")&&badge.getString("show").equals("active"),
+                "Badges keep tap, icon and visibility");
+        check(!FavoriteBadges.with(badge, "tap", "").has("tap"), "The automatic tap is stored by leaving the key out");
+        for (String bad:new String[]{"[{target:'ha:a.b',tap:'light.turn_on'}]", "[{target:'ha:a.b',tap:'brightness_up'}]",
+                "[{target:'ha:a.b',show:'never'}]", "[{target:'ha:a.b',color:'red'}]"}) {
+            try {
+                FavoriteBadges.validate(new JSONArray(bad));
+                check(false, "Invalid badge options rejected: "+bad);
+            } catch (JSONException expected) {
+                // rejected
+            }
+        }
+        check(FavoriteBadges.ICONS.length==FavoriteBadges.ICON_NAMES.length, "Every badge icon has a label");
+        check(Boolean.TRUE.equals(FavoriteBadges.haActive("light.a", new JSONObject().put("state", "on")))
+                &&Boolean.FALSE.equals(FavoriteBadges.haActive("light.a", new JSONObject().put("state", "off")))
+                &&Boolean.TRUE.equals(FavoriteBadges.haActive("cover.a", new JSONObject().put("state", "open")))
+                &&Boolean.TRUE.equals(FavoriteBadges.haActive("media_player.a", new JSONObject().put("state", "playing")))
+                &&FavoriteBadges.haActive("sensor.t", new JSONObject().put("state", "21"))==null
+                &&FavoriteBadges.haActive("scene.a", new JSONObject())==null, "Active state by domain; sensors and scenes have none");
+        Map<String, String> knxOn=new HashMap<>();
+        knxOn.put("a01", "1");
+        check(Boolean.TRUE.equals(FavoriteBadges.knxActive("1", knxOn))&&FavoriteBadges.knxActive("44", knxOn)==null
+                &&FavoriteBadges.knxActive("1", new HashMap<>())==null, "KNX lights are active while on");
+        check(!FavoriteBadges.visible(badge, false)&&FavoriteBadges.visible(badge, true)&&FavoriteBadges.visible(badge, null)
+                &&FavoriteBadges.visible(FavoriteBadges.item("ha:light.a", ""), false), "Only-while-active hides off badges only");
+        List<JSONObject> order=new ArrayList<>();
+        for (String t:new String[]{"ha:a.a", "ha:a.b", "ha:a.c"}) order.add(FavoriteBadges.item(t, ""));
+        check(FavoriteBadges.move(order, "ha:a.a", "ha:a.c", true)&&order.get(2).getString("target").equals("ha:a.a")
+                &&FavoriteBadges.move(order, "ha:a.a", "ha:a.b", false)&&order.get(0).getString("target").equals("ha:a.a")
+                &&!FavoriteBadges.move(order, "ha:a.a", "ha:a.a", true)&&!FavoriteBadges.move(order, "ha:x.x", "ha:a.a", true),
+                "Dragging a badge places it before or after the target");
     }
 
     static void roomActivity() throws Exception {

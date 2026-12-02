@@ -35,6 +35,7 @@ final class CalendarScreen {
     private LinearLayout root;
     private YearMonth month;
     private LocalDate selected;
+    private LocalDate lastToday;
     private CalendarModel model;
     private LocalDate loadedFrom;
     private long loadedAt;
@@ -85,6 +86,11 @@ final class CalendarScreen {
         return LocalDate.now(zone==null?ZoneId.systemDefault():zone);
     }
 
+    /** Opening the calendar starts on today; while it stays open, the chosen day and month are kept. */
+    void resetFocus() {
+        selected=null;
+    }
+
     void build(LinearLayout content) {
         if (selected==null) {
             selected=today();
@@ -96,6 +102,11 @@ final class CalendarScreen {
         load(false);
         ui.removeCallbacks(periodic);
         ui.postDelayed(periodic, REFRESH_MS);
+    }
+
+    /** At midnight the "today" marker moves to the new day; the selection stays where the viewer left it. */
+    void refreshToday() {
+        if (root!=null&&root.isAttachedToWindow()&&!today().equals(lastToday)) draw();
     }
 
     private void periodicRefresh() {
@@ -139,6 +150,7 @@ final class CalendarScreen {
     }
 
     private void draw() {
+        lastToday=today();
         root.removeAllViews();
         root.addView(toolbar());
         gap(root, 14);
