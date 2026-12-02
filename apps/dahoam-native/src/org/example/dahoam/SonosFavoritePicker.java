@@ -24,7 +24,7 @@ final class SonosFavoritePicker {
         grid.setPadding(dp(activity, 20), dp(activity, 12), dp(activity, 20), dp(activity, 16));
         grid.setClipToPadding(false);
         grid.setContentDescription("Sonos-Favoriten als Kacheln");
-        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Sonos-Favoriten auswählen").setView(grid)
+        AlertDialog dialog=settingsDialog(activity).setTitle("Sonos-Favoriten auswählen").setView(grid)
                 .setNegativeButton("Abbrechen", null).setOnDismissListener(d->dismiss.run()).create();
         grid.setAdapter(new BaseAdapter() {
             public int getCount() {

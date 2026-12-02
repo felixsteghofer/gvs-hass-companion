@@ -425,7 +425,7 @@ abstract class SettingsScreens extends HardwareScreens {
                 ids[i+1]=profile.optString("profile_id");
             }
             modal=true;
-            new AlertDialog.Builder(this).setTitle("Panel-Profil aus Home Assistant")
+            settingsDialog(this).setTitle("Panel-Profil aus Home Assistant")
                     .setSingleChoiceItems(labels, Arrays.asList(ids).indexOf(ha.profileId()), (dialog, index)->{
                 dialog.dismiss();
                 ha.profileId(ids[index]);
@@ -438,7 +438,7 @@ abstract class SettingsScreens extends HardwareScreens {
 
     private void logoutHa() {
         modal=true;
-        new AlertDialog.Builder(this).setTitle("Bei Home Assistant abmelden?")
+        settingsDialog(this).setTitle("Bei Home Assistant abmelden?")
                 .setMessage("HA-Anzeigen sind danach offline. Räume und KNX-Zuordnungen bleiben erhalten.")
                 .setPositiveButton("Abmelden", (d, w)->ha.logout()).setNegativeButton("Abbrechen", null).setOnDismissListener(d->{
             modal=false;
@@ -705,7 +705,7 @@ abstract class SettingsScreens extends HardwareScreens {
 
     private void confirmGvsDefault() {
         modal=true;
-        new AlertDialog.Builder(this).setTitle("GVS als Standard verwenden?")
+        settingsDialog(this).setTitle("GVS als Standard verwenden?")
                 .setMessage("Die Panel-App gibt KNX, Tasten, Drehrad und Display an die GVS-App zurück und schaltet die automatische Hardware-Übernahme aus. Wähle anschließend GVS in den Android-Start-App-Einstellungen.")
                 .setNegativeButton("Abbrechen", null).setPositiveButton("Weiter", (d, w)->restoreGvsDefault())
                 .setOnDismissListener(d->modal=false).show();
@@ -846,7 +846,7 @@ abstract class SettingsScreens extends HardwareScreens {
 
     private void testMode() {
         modal=true;
-        new AlertDialog.Builder(this).setTitle(knx.interactionTest?"Physische KNX-Steuerung aktivieren?":"Testmodus aktivieren?")
+        settingsDialog(this).setTitle(knx.interactionTest?"Physische KNX-Steuerung aktivieren?":"Testmodus aktivieren?")
                 .setMessage(knx.interactionTest
                 ?"Tasten senden echte KNX- und HA-Befehle. KNX nur bei exklusiver Verbindung verwenden. Auf dem Emulator wird nur KNX simuliert; HA-Befehle werden live gesendet.":"Alle Aktuatorbefehle werden unterdrückt.")
                 .setPositiveButton("Übernehmen", (d, w)->{
@@ -908,7 +908,7 @@ abstract class SettingsScreens extends HardwareScreens {
         form.addView(text(this, id==null?"Lege Räume anschließend direkt in dieser Etage an."
                 :floorRoomCount(id)+" Räume · "+(f.optString("source").equals("ha")?"Aus Home Assistant übernommen":"Lokal angelegt"), 13,
                 MUTED));
-        AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle(id==null?"Neue Etage":"Etage bearbeiten")
+        AlertDialog.Builder builder=settingsDialog(this).setTitle(id==null?"Neue Etage":"Etage bearbeiten")
                 .setView(scrollForm(form)).setPositiveButton("Speichern", null).setNegativeButton("Abbrechen", null);
         if (id!=null) builder.setNeutralButton("Entfernen", (d, w)->handler.post(()->removeLocation(id, true)));
         AlertDialog dialog=builder.create();
@@ -978,7 +978,7 @@ abstract class SettingsScreens extends HardwareScreens {
         form.addView(text(this, id==null?"KNX-Geräte kannst du nach dem Anlegen zuordnen.":roomIds(id)
                 .size()+" KNX-Geräte · "+(a.optString("source")
                 .equals("ha")?"HA-Bereich · Anpassungen gelten lokal":"Lokal angelegter Raum"), 12, MUTED));
-        AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle(id==null?"Neuer Raum":"Raum bearbeiten")
+        AlertDialog.Builder builder=settingsDialog(this).setTitle(id==null?"Neuer Raum":"Raum bearbeiten")
                 .setView(scrollForm(form)).setPositiveButton("Speichern", null).setNegativeButton("Abbrechen", null);
         if (id!=null) builder.setNeutralButton("Entfernen", (d, w)->handler.post(()->removeLocation(id, false)));
         AlertDialog dialog=builder.create();
@@ -1010,7 +1010,7 @@ abstract class SettingsScreens extends HardwareScreens {
         JSONObject model=Config.find(floor?config.floors():config.rooms(), id);
         if (model==null) return;
         modal=true;
-        new AlertDialog.Builder(this).setTitle(model.optString("name")+" entfernen?")
+        settingsDialog(this).setTitle(model.optString("name")+" entfernen?")
                 .setMessage(floor?"Die "+floorRoomCount(id)+" Räume bleiben erhalten und werden unter „Ohne Etage“ angezeigt."
                 :"Geräte und HA-Anzeigen bleiben erhalten. Ihre Zuordnung zu diesem Raum wird aufgehoben.")
                 .setPositiveButton("Entfernen", (d, w)->{
@@ -1044,33 +1044,36 @@ abstract class SettingsScreens extends HardwareScreens {
 
     void editBinding(String id) {
         JSONObject bind=config.binding(id);
-        LinearLayout form=column(this);
-        EditText name=field(form, "Anzeigename", bind.optString("name", knx.title(id)));
+        LinearLayout form=form();
+        EditText name=labeledField(form, "ANZEIGENAME", "Anzeigename", bind.optString("name", knx.title(id)));
+        form.addView(text(this, "RAUM", 12, MUTED));
         Spinner r=roomsSpinner(form, bind.optString("room"));
+        gap(form, 12);
         TextView info=text(this, "KNX-Objekt "+id+" · Funktion "+knx.metadata(id)
                 .optString("ofun")+"\nDie ETS-Konfiguration wird nicht verändert.", 12, MUTED);
         form.addView(info);
+        gap(form, 12);
         TextView hardware=button(this, "Tasten & Drehrad", ()->{});
         form.addView(hardware);
-        modal=true;
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("KNX-Gerät zuordnen").setView(scrollForm(form))
-                .setPositiveButton("Speichern", (d, w)->{
-            try {
-                bind.put("name", name.getText().toString().trim()).put("room", roomId(r.getSelectedItemPosition()));
-                config.bindings().put(id, bind);
-                save();
-                render();
-            } catch (Exception e) {
-                message("Zuordnung konnte nicht gespeichert werden");
-            }
-        }).setNegativeButton("Abbrechen", null).setOnDismissListener(d->modal=false).create();
+        AlertDialog dialog=settingsDialog(this).setTitle("KNX-Gerät zuordnen").setView(scrollForm(form))
+                .setPositiveButton("Speichern", null).setNegativeButton("Abbrechen", null).create();
         hardware.setOnClickListener(v->{
             dialog.dismiss();
             hardwareContext="knx:"+id;
             settingsTab="rotary";
             go("settings");
         });
-        dialog.show();
+        showForm(dialog, ()->{
+            try {
+                bind.put("name", name.getText().toString().trim()).put("room", roomId(r.getSelectedItemPosition()));
+                config.bindings().put(id, bind);
+                save();
+                dialog.dismiss();
+                render();
+            } catch (Exception e) {
+                message("Zuordnung konnte nicht gespeichert werden");
+            }
+        });
     }
 
     Spinner roomsSpinner(LinearLayout form, String id) {
@@ -1134,7 +1137,7 @@ abstract class SettingsScreens extends HardwareScreens {
         gap(f, 20);
         EditText url=labeledField(f, "SERVER-ADRESSE", "https://ha.example.invalid", ha.server());
         url.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
-        AlertDialog dialog=new AlertDialog.Builder(this).setView(scrollForm(f)).setPositiveButton("Weiter zur Anmeldung", null)
+        AlertDialog dialog=settingsDialog(this).setView(scrollForm(f)).setPositiveButton("Weiter zur Anmeldung", null)
                 .setNegativeButton("Abbrechen", null).create();
         showForm(dialog, ()->{
             String address=url.getText().toString().trim();

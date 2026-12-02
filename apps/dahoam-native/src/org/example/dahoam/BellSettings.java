@@ -92,7 +92,7 @@ final class BellSettings {
                     13, MUTED));
             ScrollView scroll=new ScrollView(activity);
             scroll.addView(form);
-            AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Lokale KNX-Klingel").setView(scroll)
+            AlertDialog dialog=settingsDialog(activity).setTitle("Lokale KNX-Klingel").setView(scroll)
                     .setNegativeButton("Abbrechen", null).setPositiveButton("Speichern", null).create();
             dialog.show();
             dialog.getWindow()

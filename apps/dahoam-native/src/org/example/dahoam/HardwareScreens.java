@@ -215,7 +215,7 @@ abstract class HardwareScreens extends EntitySettingsScreens {
             if (command.confirm) {
                 if (!buttonUiActive()) return false;
                 modal=true;
-                new AlertDialog.Builder(this).setTitle("Aktion ausführen?").setMessage(rotaryName(target))
+                settingsDialog(this).setTitle("Aktion ausführen?").setMessage(rotaryName(target))
                         .setPositiveButton("Ausführen", (dialog, which)->send.run()).setNegativeButton("Abbrechen", null)
                         .setOnDismissListener(dialog->{
                     modal=false;

@@ -85,7 +85,7 @@ final class SipCallDialog extends Dialog {
         addControl(panel, button(host, "Beenden / Ablehnen", ()->command("hangup")));
         mute=button(host, "Mikrofon stummschalten", ()->command("mute"));
         addControl(panel, mute);
-        door=button(host, "Tür öffnen", ()->new AlertDialog.Builder(host).setTitle("Tür öffnen?")
+        door=button(host, "Tür öffnen", ()->settingsDialog(host).setTitle("Tür öffnen?")
                 .setMessage("Die konfigurierte DTMF-Folge wird an die verbundene Gegenstelle gesendet.")
                 .setNegativeButton("Abbrechen", null).setPositiveButton("Tür öffnen", (d, w)->{
             SipService service=service();
@@ -139,7 +139,7 @@ final class SipCallDialog extends Dialog {
             }));
             keys.addView(line);
         }
-        new AlertDialog.Builder(host).setTitle("DTMF-Ziffernfeld").setView(keys).setNegativeButton("Schließen", null).show();
+        settingsDialog(host).setTitle("DTMF-Ziffernfeld").setView(keys).setNegativeButton("Schließen", null).show();
     }
 
     @Override protected void onStart() {

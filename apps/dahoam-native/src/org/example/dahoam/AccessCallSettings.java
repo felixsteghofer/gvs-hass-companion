@@ -46,7 +46,7 @@ final class AccessCallSettings {
         TextView check=button(a, "Verbindung prüfen", ()->request(a, prefs, false, saved));
         check.setEnabled(prefs.configured());
         buttons.addView(check);
-        TextView ring=button(a, "Testanruf starten", ()->new AlertDialog.Builder(a).setTitle("G3-Türanruf starten?")
+        TextView ring=button(a, "Testanruf starten", ()->settingsDialog(a).setTitle("G3-Türanruf starten?")
                 .setMessage("Der G3 ruft seine konfigurierten Empfänger an, einschließlich eventuell eingerichteter Telefone.")
                 .setNegativeButton("Abbrechen", null).setPositiveButton("Anruf starten", (d, w)->request(a, prefs, true, saved)).show());
         ring.setEnabled(prefs.configured()&&!SipService.test(a));
@@ -110,7 +110,7 @@ final class AccessCallSettings {
         ScrollView scroll=new ScrollView(a);
         scroll.setFillViewport(true);
         scroll.addView(form);
-        AlertDialog dialog=new AlertDialog.Builder(a).setTitle("UniFi Access · KNX-Türanruf").setView(scroll)
+        AlertDialog dialog=settingsDialog(a).setTitle("UniFi Access · KNX-Türanruf").setView(scroll)
                 .setNegativeButton("Abbrechen", null).setPositiveButton("Speichern", null).create();
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         dialog.show();

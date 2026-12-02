@@ -57,7 +57,7 @@ final class CameraDialog {
         audioToggle.setEnabled(false);
         panel.addView(audioToggle);
         panel.addView(button(activity, "Standbilder statt Video", this::startStills));
-        dialog=new AlertDialog.Builder(activity).setTitle(EntityNames.name(host.config(), entity, ha.states.get(entity), "Kamera"))
+        dialog=settingsDialog(activity).setTitle(EntityNames.name(host.config(), entity, ha.states.get(entity), "Kamera"))
                 .setView(panel).setNegativeButton("Schließen", null).create();
         dialog.setOnDismissListener(d->close());
         dialog.show();

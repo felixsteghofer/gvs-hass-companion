@@ -213,7 +213,7 @@ final class LocationOrder {
             }
             if (labels.isEmpty()) return;
             host.busy(true);
-            new AlertDialog.Builder(context).setTitle(name)
+            settingsDialog(context).setTitle(name)
                     .setItems(labels.toArray(new String[0]), (dialog, which)->actions.get(which).run()).setNegativeButton("Abbrechen", null)
                     .setOnDismissListener(dialog->{
                 host.busy(false);

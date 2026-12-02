@@ -726,7 +726,7 @@ final class NativeCards {
                 repeatButton.setText(repeats[0]+(repeats[0]==1?" Durchgang":" Durchgänge"));
             });
             title.addView(repeatButton);
-            AlertDialog dialog=new AlertDialog.Builder(activity).setCustomTitle(title)
+            AlertDialog dialog=settingsDialog(activity).setCustomTitle(title)
                     .setMultiChoiceItems(names.toArray(new String[0]), checked, (d, index, selected)->checked[index]=selected)
                     .setPositiveButton("Reinigung starten", null).setNegativeButton("Abbrechen", null).create();
             dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
@@ -774,7 +774,7 @@ final class NativeCards {
         String target=configured.optString("entity"), service=configured.optString("action");
         JSONObject payload=configured.optJSONObject("data");
         note(c, name(target)+" · "+value(target, ""));
-        if (host.can(target, service, payload)) c.addView(button(activity, "Ausführen", ()->new AlertDialog.Builder(activity)
+        if (host.can(target, service, payload)) c.addView(button(activity, "Ausführen", ()->settingsDialog(activity)
                 .setTitle("Aktion ausführen?").setMessage(name(target))
                 .setPositiveButton("Ausführen", (d, w)->host.send(target, service, payload)).setNegativeButton("Abbrechen", null).show()));
         else c.addView(button(activity, "Gerät öffnen", ()->host.details(target)));
@@ -1021,7 +1021,7 @@ final class NativeCards {
     private void dateSelection(LinearLayout c, String type) {
         if (type.contains("year-offset")) {
             c.addView(button(activity,
-                    "Vergleichsjahr · "+(compareYears==0?"aus":date.getYear()-compareYears), ()->new AlertDialog.Builder(activity)
+                    "Vergleichsjahr · "+(compareYears==0?"aus":date.getYear()-compareYears), ()->settingsDialog(activity)
                     .setTitle("Vergleichsjahr").setItems(new String[]{"Aus", "Vorjahr", "Vor 2 Jahren", "Vor 3 Jahren"}, (d, index)->{
                 compareYears=index;
                 host.navigate("refresh");
@@ -1038,7 +1038,7 @@ final class NativeCards {
         }));
         buttons.addView(button(activity, "›", ()->moveDate(1)));
         c.addView(buttons);
-        c.addView(button(activity, "Zeitraum · "+datePeriod, ()->new AlertDialog.Builder(activity).setTitle("Zeitraum")
+        c.addView(button(activity, "Zeitraum · "+datePeriod, ()->settingsDialog(activity).setTitle("Zeitraum")
                 .setItems(new String[]{"Tag", "Woche", "Monat", "Jahr"}, (d, index)->{
             datePeriod=new String[]{"Tag", "Woche", "Monat", "Jahr"}[index];
             host.navigate("refresh");

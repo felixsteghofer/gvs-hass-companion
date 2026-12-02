@@ -69,7 +69,7 @@ final class LightingSettings {
         TextView pick=button(a, title+" · #"+String.format(java.util.Locale.ROOT, "%06X", initial), ()->{});
         pick.setOnClickListener(v->{
             ColorPicker wheel=new ColorPicker(a, 0xff000000|value[0]);
-            new AlertDialog.Builder(a).setTitle(title).setView(wheel).setPositiveButton("Übernehmen", (d, w)->{
+            settingsDialog(a).setTitle(title).setView(wheel).setPositiveButton("Übernehmen", (d, w)->{
                 value[0]=wheel.color()&0xffffff;
                 save.accept(value[0]);
                 pick.setText(title+" · #"+String.format(java.util.Locale.ROOT, "%06X", value[0]));
@@ -122,7 +122,7 @@ final class LightingSettings {
         ScrollView scroll=new ScrollView(a);
         scroll.setFillViewport(true);
         scroll.addView(form);
-        AlertDialog dialog=new AlertDialog.Builder(a).setTitle("LED-Beleuchtung").setView(scroll).setPositiveButton("Speichern", null)
+        AlertDialog dialog=settingsDialog(a).setTitle("LED-Beleuchtung").setView(scroll).setPositiveButton("Speichern", null)
                 .setNegativeButton("Abbrechen", null).create();
         host.modal(true);
         dialog.getWindow()

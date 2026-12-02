@@ -83,7 +83,7 @@ final class TimeZoneSettings {
             }
         };
         adapter.setNotifyOnChange(false);
-        AlertDialog dialog=new AlertDialog.Builder(context).setCustomTitle(title).setSingleChoiceItems(adapter, -1, (d, index)->{
+        AlertDialog dialog=settingsDialog(context).setCustomTitle(title).setSingleChoiceItems(adapter, -1, (d, index)->{
             selected=ids.get(index);
             chosen=true;
             choice.setText(label(selected));

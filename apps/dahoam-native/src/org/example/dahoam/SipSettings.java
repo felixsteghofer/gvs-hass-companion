@@ -175,7 +175,7 @@ final class SipSettings {
             EditText expires=number(a, form, "Registrierungsintervall (Sekunden)", before.optInt("expires", 600));
             ScrollView scroll=new ScrollView(a);
             scroll.addView(form);
-            AlertDialog d=new AlertDialog.Builder(a).setTitle("SIP-Konto "+(index+1)).setView(scroll).setNegativeButton("Abbrechen", null)
+            AlertDialog d=settingsDialog(a).setTitle("SIP-Konto "+(index+1)).setView(scroll).setNegativeButton("Abbrechen", null)
                     .setPositiveButton("Speichern", null).create();
             d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
             d.show();
@@ -230,7 +230,7 @@ final class SipSettings {
         LinearLayout form=column(a);
         EditText uri=field(a, form, "Zieladresse (sip:benutzer@host)", "", false);
         Spinner account=select(a, form, "Konto", Arrays.asList("Konto 1", "Konto 2"), "Konto 1");
-        AlertDialog d=new AlertDialog.Builder(a).setTitle("SIP-Anruf").setView(form).setNegativeButton("Abbrechen", null)
+        AlertDialog d=settingsDialog(a).setTitle("SIP-Anruf").setView(form).setNegativeButton("Abbrechen", null)
                 .setPositiveButton("Anrufen", null).create();
         d.show();
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{

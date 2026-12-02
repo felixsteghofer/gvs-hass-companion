@@ -51,7 +51,7 @@ final class EnergyEditor {
         }
         ScrollView scroll=new ScrollView(a);
         scroll.addView(form);
-        AlertDialog dialog=new AlertDialog.Builder(a).setView(scroll).setPositiveButton("Speichern", null)
+        AlertDialog dialog=settingsDialog(a).setView(scroll).setPositiveButton("Speichern", null)
                 .setNeutralButton("Zurücksetzen", null).setNegativeButton("Abbrechen", null).create();
         dialog.setOnDismissListener(d->close.run());
         dialog.show();
@@ -63,7 +63,7 @@ final class EnergyEditor {
                 EnergyPrefs.validate(next);
                 if (save.save(next)) dialog.dismiss();
             } catch (JSONException invalid) {
-                new AlertDialog.Builder(a).setMessage("Jeder Sensor darf nur einer Rolle zugeordnet sein.").setPositiveButton("OK", null)
+                settingsDialog(a).setMessage("Jeder Sensor darf nur einer Rolle zugeordnet sein.").setPositiveButton("OK", null)
                         .show();
             }
         });
@@ -122,7 +122,7 @@ final class EnergyEditor {
             }
             public void afterTextChanged(Editable e) {}
         });
-        AlertDialog picker=new AlertDialog.Builder(a).setTitle(title).setView(panel).setNegativeButton("Abbrechen", null).create();
+        AlertDialog picker=settingsDialog(a).setTitle(title).setView(panel).setNegativeButton("Abbrechen", null).create();
         list.setOnItemClickListener((parent, view, index, id)->{
             selected.accept(matches.get(index));
             picker.dismiss();

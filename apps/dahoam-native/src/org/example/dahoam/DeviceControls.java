@@ -45,7 +45,7 @@ final class DeviceControls {
                 if (values[i].equals(selected)) checked=i;
             }
             host.modal(true);
-            new AlertDialog.Builder(activity).setTitle(label).setSingleChoiceItems(labels, checked, (d, i)->{
+            settingsDialog(activity).setTitle(label).setSingleChoiceItems(labels, checked, (d, i)->{
                 d.dismiss();
                 host.send(service, data(key, values[i]));
             }).setNegativeButton("Abbrechen", null).setOnDismissListener(d->host.modal(false)).show();
