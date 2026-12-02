@@ -1,4 +1,4 @@
-import {confirmAction} from "./ha-ui.js?v=0.1.70";
+import {confirmAction} from "./ha-ui.js?v=0.1.71";
 /** Installed panel app label; the backend supplies versions, older states only digests. */
 const installedApp=s=>s.installed_app_version||(s.app_sha256||"").slice(0,12);
 const appCurrent=s=>s.app_current??(!!s.app_sha256&&s.app_sha256===s.bundled_app);

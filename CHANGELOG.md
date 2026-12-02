@@ -22,14 +22,19 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 - **Badges show their state.** Badges for devices that are on or open light up
   amber, and devices that are off are dimmed. The badge row fades at the edge
   when more badges are hidden.
-
 - **Dialogs match the panel style.** Confirmations, pickers and forms across
   settings, cameras, SIP, lighting, energy and the KNX device form now use the
   panel's light or dark dialog style. The KNX device form has labelled fields.
-- **The calendar opens on today.** Opening *Kalender* always starts on
-  today's date, even if you browsed elsewhere last time. While it stays open,
-  the day you picked stays selected; at midnight only the "today" marker
-  moves.
+- **The calendar no longer jumps at midnight.** Opening *Kalender* still
+  starts on today. While it stays open, the day you picked stays selected;
+  at midnight only the "today" marker moves to the new day.
+
+## 0.1.71 — 2026-12-02
+
+_Panel app 0.1.71._
+
+- The panel calendar opens on today and moves to the new day at midnight.
+  You can still browse other dates while the calendar is open.
 
 ## 0.1.70 — 2026-11-25
 
