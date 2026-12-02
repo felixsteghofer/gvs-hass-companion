@@ -210,7 +210,7 @@ abstract class DashboardState extends Activity implements Knx.Listener, Ha.Liste
 
     String layoutEditScope="";
 
-    LocationOrder layoutOrdering;
+    LocationOrder layoutOrdering, sceneOrdering;
 
     TextView layoutDone;
 
@@ -314,7 +314,8 @@ abstract class DashboardState extends Activity implements Knx.Listener, Ha.Liste
     abstract int deviceColumns();
     abstract LinearLayout compactDeviceCard(JSONObject card);
     abstract boolean sceneCard(JSONObject card);
-    abstract View sceneRow(List<JSONObject> scenes, String room);
+    abstract View sceneRow(List<JSONObject> scenes, String roomId);
+    abstract String sceneLabel(JSONObject card, String roomName);
     abstract void cancelRoomLighting();
     abstract void roomLightingSend(JSONObject card, String action, Double value);
     abstract boolean roomLightingSend(JSONObject card, String action, Double value, PressRepeat.Reply reply);

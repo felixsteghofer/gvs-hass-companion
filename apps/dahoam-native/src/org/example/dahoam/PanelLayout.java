@@ -56,6 +56,27 @@ final class PanelLayout {
         return next.put("hidden", hidden);
     }
 
+    /** The room's scene layout ({@link RoomScenes#MODES}); rooms that never chose one show a bar. */
+    String sceneMode(String room) {
+        JSONObject scenes=data.optJSONObject("scenes");
+        String mode=scenes==null?"":scenes.optString(room);
+        return RoomScenes.MODES.contains(mode)?mode:RoomScenes.BAR;
+    }
+
+    JSONObject sceneMode(String room, String mode) throws JSONException {
+        if (!RoomScenes.MODES.contains(mode)) throw new JSONException("Invalid scene layout");
+        JSONObject next=JsonTree.copy(data);
+        JSONObject scenes=next.optJSONObject("scenes");
+        if (scenes==null) {
+            scenes=new JSONObject();
+            next.put("scenes", scenes);
+        }
+        if (mode.equals(RoomScenes.BAR)) scenes.remove(room);
+        else scenes.put(room, mode);
+        if (scenes.length()==0) next.remove("scenes");
+        return next;
+    }
+
     List<String> order(String room, List<String> defaults) {
         LinkedHashSet<String> available=new LinkedHashSet<>(defaults);
         List<String> result=new ArrayList<>();
@@ -92,6 +113,10 @@ final class PanelLayout {
         if (data.has("hidden")&&!(data.opt("hidden") instanceof JSONArray)) throw new JSONException("Invalid panel visibility");
         JSONArray hidden=data.optJSONArray("hidden");
         if (hidden!=null) for (int i=0;i<hidden.length();i++) key(hidden.getString(i));
+        if (data.has("scenes")&&!(data.opt("scenes") instanceof JSONObject)) throw new JSONException("Invalid scene layouts");
+        JSONObject scenes=data.optJSONObject("scenes");
+        if (scenes!=null) for (Iterator<String> ids=scenes.keys();ids.hasNext();)
+            if (!RoomScenes.MODES.contains(scenes.optString(ids.next()))) throw new JSONException("Invalid scene layout");
         if (data.has("rooms")&&!(data.opt("rooms") instanceof JSONObject)) throw new JSONException("Invalid panel room order");
         JSONObject rooms=data.optJSONObject("rooms");
         if (rooms!=null) {

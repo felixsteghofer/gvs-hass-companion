@@ -7,6 +7,20 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- **Room scenes: choose how they appear.** Each room shows its scenes as a
+  *Leiste* (one row above the devices that scrolls sideways when there are
+  more than four), as *Kacheln* after the devices, or not at all
+  (*Ausgeblendet*). Choose under *Raum bearbeiten* → *Szenen*, or in the room
+  itself.
+- **Room scenes: their own section while arranging.** Long-press a device or a
+  scene to arrange the room. The scenes now sit in a *Szenen* section of their
+  own instead of mixing into the device grid: tap a scene to hide or show it,
+  drag its handle to sort. Scenes keep their own order, starting from the
+  room's previous one.
+- **Last scene run is highlighted.** In the scene bar, the Home Assistant scene
+  that was run most recently in the room is highlighted for 12 hours. Scenes
+  run directly over KNX aren't tracked.
+
 ## 0.1.72 — 2026-12-02
 
 _Panel app 0.1.72._

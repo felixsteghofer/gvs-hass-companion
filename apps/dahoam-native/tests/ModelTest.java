@@ -92,6 +92,7 @@ public final class ModelTest {
         AccessCallTest.run();
         OrderTest.run();
         PanelLayoutTest.run();
+        RoomScenesTest.run();
         PresentationPatchTest.run();
         DeviceSearchIndexTest.run();
         PickerSearchTest.run();

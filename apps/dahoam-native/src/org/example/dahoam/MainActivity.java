@@ -668,6 +668,7 @@ public final class MainActivity extends SettingsScreens {
         diagnosticsWorker.shutdown();
         if (hardwareOwner!=null&&!isEmulator()) releaseHardware(()->{});
         if (layoutOrdering!=null) layoutOrdering.close();
+        if (sceneOrdering!=null) sceneOrdering.close();
         if (hardwareButtons!=null) hardwareButtons.cancel();
         if (rotary!=null) rotary.cancel();
         if (rotaryInput!=null) rotaryInput.stop();
@@ -951,6 +952,11 @@ public final class MainActivity extends SettingsScreens {
                 ((Icons) item.getChildAt(0)).tint(selected?CYAN:MUTED);
                 ((TextView) item.getChildAt(1)).setTextColor(selected?CYAN:TEXT);
             }
+        }
+        // Scenes first: closing an ordering clears the scroll view's drag listener, which the device ordering then re-owns.
+        if (sceneOrdering!=null) {
+            sceneOrdering.close();
+            sceneOrdering=null;
         }
         if (layoutOrdering!=null) {
             layoutOrdering.close();

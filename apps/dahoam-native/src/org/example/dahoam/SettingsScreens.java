@@ -975,6 +975,16 @@ abstract class SettingsScreens extends HardwareScreens {
         });
         form.addView(icons);
         gap(form, 12);
+        Spinner scenes=null;
+        if (id!=null) {
+            form.addView(text(this, "SZENEN", 12, MUTED));
+            scenes=spinner(form, RoomScenes.MODE_NAMES, RoomScenes.MODES.indexOf(panelLayout().sceneMode(id)));
+            scenes.setContentDescription("Szenen-Anzeige im Raum");
+            form.addView(text(this, "Leiste über den Geräten, Kacheln nach den Geräten oder ausgeblendet. Einzelne Szenen blendest du "
+                    +"im Raum aus und sortierst sie dort: ein Gerät lange drücken.", 12, MUTED));
+            gap(form, 12);
+        }
+        Spinner sceneMode=scenes;
         form.addView(text(this, id==null?"KNX-Geräte kannst du nach dem Anlegen zuordnen.":roomIds(id)
                 .size()+" KNX-Geräte · "+(a.optString("source")
                 .equals("ha")?"HA-Bereich · Anpassungen gelten lokal":"Lokal angelegter Raum"), 12, MUTED));
@@ -998,6 +1008,10 @@ abstract class SettingsScreens extends HardwareScreens {
                         .put("floor", index==0?"":config.floors().optJSONObject(index-1).optString("id"))
                         .put("icon", ROOM_ICONS[icon.getSelectedItemPosition()]).put("icon_override", true);
                 save();
+                if (sceneMode!=null) {
+                    String chosen=RoomScenes.MODES.get(sceneMode.getSelectedItemPosition());
+                    if (!chosen.equals(panelLayout().sceneMode(id))) savePanelLayout(panelLayout().sceneMode(id, chosen));
+                }
                 dialog.dismiss();
                 render();
             } catch (Exception e) {

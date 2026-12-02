@@ -535,27 +535,160 @@ abstract class HomeScreens extends DashboardState {
             int index=sections.indexOf(category);
             return index<0?sections.size():index;
         }));
-        if (!editing) {
-            // Scenes have no state worth a tile: one row of chips above the devices, in the room's saved order.
-            List<String> keys=new ArrayList<>();
-            for (JSONObject card:cards) keys.add(panelKey(card));
-            List<String> order=panelLayout().order(room, new ArrayList<>(new LinkedHashSet<>(keys)));
-            List<JSONObject> scenes=new ArrayList<>();
-            for (Iterator<JSONObject> it=cards.iterator();it.hasNext();) {
-                JSONObject card=it.next();
-                if (sceneCard(card)) {
-                    scenes.add(card);
-                    it.remove();
-                }
-            }
-            if (!scenes.isEmpty()) {
-                scenes.sort(Comparator.comparingInt(card->order.indexOf(panelKey(card))));
-                content.addView(sceneRow(scenes, config.roomName(room)));
-                gap(content, 16);
-                if (cards.isEmpty()) return;
+        // Scenes have no state worth a tile: they keep their own order and the room chooses how to show them (RoomScenes).
+        List<JSONObject> scenes=new ArrayList<>();
+        for (Iterator<JSONObject> it=cards.iterator();it.hasNext();) {
+            JSONObject card=it.next();
+            if (sceneCard(card)) {
+                scenes.add(card);
+                it.remove();
             }
         }
-        renderOrderedDevices(cards, room);
+        String mode=panelLayout().sceneMode(room);
+        if (!scenes.isEmpty()) {
+            List<String> keys=new ArrayList<>();
+            for (JSONObject card:scenes) keys.add(panelKey(card));
+            List<String> sceneKeys=new ArrayList<>(new LinkedHashSet<>(keys));
+            List<String> order=RoomScenes.order(panelLayout(), room, sceneKeys);
+            scenes.sort(Comparator.comparingInt(card->order.indexOf(panelKey(card))));
+            if (editing) {
+                content.addView(sceneEditor(scenes, sceneKeys, room, mode));
+                gap(content, 16);
+            } else if (mode.equals(RoomScenes.BAR)) {
+                content.addView(sceneRow(scenes, room));
+                gap(content, 16);
+            }
+        }
+        boolean sceneTiles=!editing&&!scenes.isEmpty()&&mode.equals(RoomScenes.TILES);
+        if (!cards.isEmpty()||editing||scenes.isEmpty()||!mode.equals(RoomScenes.BAR)&&!sceneTiles) renderOrderedDevices(cards, room);
+        if (sceneTiles) sceneTiles(scenes);
+    }
+
+    /** Scene tiles after the devices, in the scenes' own order; arranging happens in the scene section of edit mode. */
+    private void sceneTiles(List<JSONObject> scenes) {
+        if (content.getChildCount()>0) gap(content, 4);
+        int columns=deviceColumns();
+        LinearLayout line=null;
+        for (int i=0;i<scenes.size();i++) {
+            if (i%columns==0) {
+                line=row(this);
+                line.setGravity(Gravity.TOP);
+                content.addView(line, new LinearLayout.LayoutParams(-1, -2));
+            }
+            JSONObject card=scenes.get(i);
+            LinearLayout tile=card.has("knx_only")?knxCard(card.optString("knx_only")):haCard(card);
+            tile.setOnLongClickListener(v->{
+                enterLayoutEdit("devices:"+room);
+                return true;
+            });
+            addCard(line, tile);
+        }
+        if (line!=null) completeRow(line, columns);
+    }
+
+    /**
+     * Edit mode: the room's scenes in a section of their own. Choose bar, tiles or hidden; tap a scene to show or hide it, drag
+     * its grip to sort. Its own LocationOrder runs alongside the devices' one (separate drop targets, separate order scope).
+     */
+    private View sceneEditor(List<JSONObject> scenes, List<String> keys, String roomId, String mode) {
+        LinearLayout block=card(this);
+        LinearLayout head=row(this);
+        TextView title=text(this, "Szenen", 18, TEXT);
+        title.setTypeface(null, android.graphics.Typeface.BOLD);
+        head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        for (int i=0;i<RoomScenes.MODES.size();i++) {
+            String option=RoomScenes.MODES.get(i);
+            boolean selected=option.equals(mode);
+            TextView choice=button(this, RoomScenes.MODE_NAMES.get(i), ()->{
+                try {
+                    if (!option.equals(panelLayout().sceneMode(roomId))&&savePanelLayout(panelLayout().sceneMode(roomId, option))) render();
+                } catch (Exception error) {
+                    message("Szenen-Anzeige konnte nicht gespeichert werden");
+                }
+            });
+            choice.setSelected(selected);
+            choice.setContentDescription("Szenen als "+RoomScenes.MODE_NAMES.get(i)+(selected?" (gewählt)":""));
+            if (selected) {
+                choice.setTextColor(CYAN);
+                choice.setBackground(bg(NAV, dp(this, 12)));
+            }
+            head.addView(choice);
+        }
+        block.addView(head);
+        gap(block, 6);
+        block.addView(text(this, mode.equals(RoomScenes.HIDDEN)?"In diesem Raum werden keine Szenen angezeigt."
+                :mode.equals(RoomScenes.TILES)?"Szenen erscheinen als Kacheln nach den Geräten."
+                :"Szenen erscheinen als Leiste über den Geräten, bei vielen Szenen seitlich wischen.", 13, MUTED));
+        block.addView(text(this, "Antippen zum Ein- oder Ausblenden, am Griff ziehen zum Sortieren.", 13, MUTED));
+        gap(block, 12);
+        if (sceneOrdering!=null) sceneOrdering.close();
+        String scope=RoomScenes.scope(roomId);
+        sceneOrdering=new LocationOrder(scrollView, new LocationOrder.Host() {
+            public boolean move(boolean unused, String source, String target, boolean after) {
+                try {
+                    JSONObject next=panelLayout().move(scope, source, target, after, RoomScenes.order(panelLayout(), roomId, keys));
+                    return next!=null&&savePanelLayout(next);
+                } catch (Exception error) {
+                    message("Reihenfolge konnte nicht gespeichert werden");
+                    return false;
+                }
+            }
+            public void busy(boolean active) {
+                modal=active;
+            }
+            public void refresh() {
+                render();
+            }
+        }, "Szene");
+        String roomName=config.roomName(roomId);
+        LinearLayout line=null;
+        for (int i=0;i<scenes.size();i++) {
+            if (i%4==0) {
+                line=row(this);
+                if (i>0) gap(block, 8);
+                block.addView(line, new LinearLayout.LayoutParams(-1, -2));
+            }
+            JSONObject card=scenes.get(i);
+            String key=panelKey(card), label=sceneLabel(card, roomName);
+            boolean shown=panelShown(card);
+            LinearLayout chip=row(this);
+            chip.setGravity(Gravity.CENTER_VERTICAL);
+            chip.setPadding(dp(this, 12), 0, dp(this, 4), 0);
+            chip.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22009fc7),
+                    bg(NAV, dp(this, 14)), null));
+            chip.addView(Icons.view(this, shown?"play":"eye-off", shown?CYAN:MUTED, 22, false));
+            TextView t=text(this, label, 15, shown?TEXT:MUTED);
+            t.setMaxLines(2);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(0, -2, 1);
+            tp.leftMargin=dp(this, 10);
+            chip.addView(t, tp);
+            chip.setAlpha(shown?1:.5f);
+            chip.setContentDescription(label+(shown?" ausblenden":" einblenden"));
+            chip.setOnClickListener(v->{
+                String entity=card.optString("entity_id");
+                if (!shown&&!entity.isEmpty()&&entityModel(entity).optBoolean("hidden")) entityModel(entity).remove("hidden");
+                try {
+                    if (savePanelLayout(panelLayout().visibility(key, !shown))) render();
+                } catch (Exception error) {
+                    message("Sichtbarkeit konnte nicht gespeichert werden");
+                }
+            });
+            View grip=sceneOrdering.attach(false, key, "scenes", label, chip, chip);
+            LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(dp(this, 48), dp(this, 48));
+            gp.leftMargin=dp(this, 4);
+            chip.addView(grip, gp);
+            LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(0, dp(this, 64), 1);
+            if (i%4>0) size.leftMargin=dp(this, 10);
+            line.addView(chip, size);
+        }
+        if (line!=null) for (int i=scenes.size()%4;i>0&&i<4;i++) {
+            LinearLayout.LayoutParams filler=new LinearLayout.LayoutParams(0, 1, 1);
+            filler.leftMargin=dp(this, 10);
+            line.addView(new View(this), filler);
+        }
+        if (mode.equals(RoomScenes.HIDDEN)) for (int i=4;i<block.getChildCount();i++) block.getChildAt(i).setAlpha(.6f);
+        return block;
     }
 
     private void renderOrderedDevices(List<JSONObject> cards, String scope) {

@@ -258,35 +258,55 @@ abstract class DeviceCardScreens extends HomeScreens {
         return !card.has("native_type")&&card.optString("attribute").isEmpty()&&EntitySync.domain(card.optString("entity_id")).equals("scene");
     }
 
-    View sceneRow(List<JSONObject> scenes, String room) {
-        LinearLayout block=column(this);
-        LinearLayout line=null;
-        for (int i=0;i<scenes.size();i++) {
-            if (i%4==0) {
-                line=row(this);
-                if (i>0) gap(block, 8);
-                block.addView(line, new LinearLayout.LayoutParams(-1, -2));
+    String sceneLabel(JSONObject card, String roomName) {
+        String entity=card.optString("entity_id"), uid=card.has("knx_only")?card.optString("knx_only"):entityModel(entity).optString("knx_uid");
+        String name=card.has("knx_only")?config.binding(uid).optString("name", knx.title(uid))
+                :EntityNames.name(config, entity, ha.states.get(entity), card.optString("name", entity));
+        return EntityNames.inRoom(EntityNames.readable(name, "Szene"), roomName);
+    }
+
+    /**
+     * The room's scene bar: one row that scrolls sideways. Four chips fill the width; with more, the fifth peeks in so the row
+     * reads as scrollable. The HA scene run last (within RoomScenes.LAST_RUN_MS) is highlighted. Long press arranges the room.
+     */
+    View sceneRow(List<JSONObject> scenes, String roomId) {
+        String room=config.roomName(roomId);
+        List<String> haScenes=new ArrayList<>();
+        for (JSONObject card:scenes) {
+            String entity=card.optString("entity_id");
+            if (!card.has("knx_only")&&!EntitySync.source(entityModel(entity)).equals("knx")) {
+                haScenes.add(entity);
+                conditionEntities.add(entity);
             }
+        }
+        String last=RoomScenes.lastRun(haScenes, ha.states, System.currentTimeMillis());
+        HorizontalScrollView scroll=new HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.setContentDescription("Szenen, seitlich wischen");
+        LinearLayout line=row(this);
+        scroll.addView(line, new FrameLayout.LayoutParams(-2, -2));
+        float available=getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density-(sidebarVisible?244:0)-52;
+        int width=dp(this, scenes.size()>4?(available-30)/4.35f:(available-30)/4);
+        for (int i=0;i<scenes.size();i++) {
             JSONObject card=scenes.get(i);
             String entity=card.optString("entity_id"), uid=card.has("knx_only")?card.optString("knx_only"):entityModel(entity).optString("knx_uid");
             boolean local=card.has("knx_only")||EntitySync.source(entityModel(entity)).equals("knx");
-            String name=card.has("knx_only")?config.binding(uid).optString("name", knx.title(uid))
-                    :EntityNames.name(config, entity, ha.states.get(entity), card.optString("name", entity));
-            String label=EntityNames.inRoom(EntityNames.readable(name, "Szene"), room);
+            String label=sceneLabel(card, room);
             boolean enabled=local?knx.ids().contains(uid)&&buttonKnxAllowed(uid, "c02", "1"):haCan(entity, "turn_on", new JSONObject())&&!ha.busy(entity);
+            boolean recent=!local&&entity.equals(last);
             LinearLayout chip=row(this);
             chip.setGravity(Gravity.CENTER);
             chip.setPadding(dp(this, 14), 0, dp(this, 14), 0);
-            chip.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22009fc7),
-                    bg(NAV, dp(this, 14)), null));
-            chip.addView(Icons.view(this, "play", CYAN, 22, false));
-            TextView t=text(this, label, 15, TEXT);
+            chip.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(recent?0x33ffffff:0x22009fc7),
+                    bg(recent?CYAN:NAV, dp(this, 14)), null));
+            chip.addView(Icons.view(this, "play", recent?0xffffffff:CYAN, 22, false));
+            TextView t=text(this, label, 15, recent?0xffffffff:TEXT);
             t.setMaxLines(2);
             t.setEllipsize(android.text.TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-2, -2);
             tp.leftMargin=dp(this, 10);
             chip.addView(t, tp);
-            chip.setContentDescription("Szene ausführen: "+label);
+            chip.setContentDescription("Szene ausführen: "+label+(recent?" (zuletzt ausgeführt)":""));
             chip.setEnabled(enabled);
             chip.setAlpha(enabled?1:.4f);
             chip.setOnClickListener(v->{
@@ -295,19 +315,14 @@ abstract class DeviceCardScreens extends HomeScreens {
                 } else activateHaAction(entity, "turn_on");
             });
             chip.setOnLongClickListener(v->{
-                openDetails(card);
+                enterLayoutEdit("devices:"+roomId);
                 return true;
             });
-            LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(0, dp(this, 64), 1);
-            if (i%4>0) size.leftMargin=dp(this, 10);
+            LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(width, dp(this, 64));
+            if (i>0) size.leftMargin=dp(this, 10);
             line.addView(chip, size);
         }
-        if (line!=null) for (int i=scenes.size()%4;i>0&&i<4;i++) {
-            LinearLayout.LayoutParams filler=new LinearLayout.LayoutParams(0, 1, 1);
-            filler.leftMargin=dp(this, 10);
-            line.addView(new View(this), filler);
-        }
-        return block;
+        return scroll;
     }
 
     private String haIcon(String entity) {
