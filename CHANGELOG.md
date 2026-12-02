@@ -29,7 +29,8 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
   Removing a room removes its badges.
 - **Room header.** A back arrow before the room name returns to *Zuhause*,
   in place of the *‹ Alle Räume* button. *Raum bearbeiten* appears only while
-  the room is arranged, next to *Badges bearbeiten*.
+  the room is arranged, next to *Badges bearbeiten*. The menu and back icons
+  in the header are smaller and sharp-edged.
 - **Dialogs match the panel style.** Confirmations, pickers and forms across
   settings, cameras, SIP, lighting, energy and the KNX device form now use the
   panel's light or dark dialog style. The KNX device form has labelled fields.

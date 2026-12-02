@@ -123,6 +123,20 @@ final class Widgets {
         return target;
     }
 
+    /**
+     * A 56 dp page-header button (menu, back) with its icon at 26 dp in the middle. Icons draw across their whole view, so
+     * a full-size icon would get thick strokes with soft, visibly stepped diagonal edges.
+     */
+    static FrameLayout headerButton(Context c, String icon, String label, Runnable action) {
+        FrameLayout target=new FrameLayout(c);
+        target.addView(Icons.view(c, icon, MUTED, 26, false), new FrameLayout.LayoutParams(dp(c, 26), dp(c, 26), Gravity.CENTER));
+        target.setContentDescription(label);
+        target.setTooltipText(label);
+        target.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x22009fc7), bg(PANEL, dp(c, 12)), null));
+        target.setOnClickListener(v->action.run());
+        return target;
+    }
+
     static TextView primary(Context c, String label, Runnable action) {
         TextView b=button(c, label, action);
         b.setTextColor(0xffffffff);

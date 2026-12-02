@@ -1037,11 +1037,8 @@ public final class MainActivity extends SettingsScreens {
         body.setPadding(dp(this, 26), dp(this, 22), dp(this, 26), dp(this, 16));
         root.addView(body, new LinearLayout.LayoutParams(0, -1, 1));
         LinearLayout header=row(this);
-        menuButton=Icons.view(this, "menu", MUTED, 32, false);
-        menuButton.setPadding(dp(this, 12), dp(this, 12), dp(this, 12), dp(this, 12));
-        menuButton.setBackground(bg(PANEL, dp(this, 12)));
-        menuButton.setOnClickListener(v->setSidebarVisible(!sidebarVisible));
-        menuButton.setContentDescription(sidebarVisible?"Navigation ausblenden":"Navigation anzeigen");
+        menuButton=headerButton(this, "menu", sidebarVisible?"Navigation ausblenden":"Navigation anzeigen",
+                ()->setSidebarVisible(!sidebarVisible));
         LinearLayout.LayoutParams menuSize=new LinearLayout.LayoutParams(dp(this, 56), dp(this, 56));
         menuSize.rightMargin=dp(this, 12);
         header.addView(menuButton, menuSize);

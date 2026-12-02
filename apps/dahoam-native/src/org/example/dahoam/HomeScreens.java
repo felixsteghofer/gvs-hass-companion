@@ -504,13 +504,7 @@ abstract class HomeScreens extends DashboardState {
      * badge editor appear only while the room is arranged (long-press a device).
      */
     void roomView() {
-        View back=Icons.view(this, "chevron-left", MUTED, 32, false);
-        back.setPadding(dp(this, 12), dp(this, 12), dp(this, 12), dp(this, 12));
-        back.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22009fc7),
-                bg(PANEL, dp(this, 12)), null));
-        back.setContentDescription("Zurück zu Zuhause");
-        back.setTooltipText("Zurück zu Zuhause");
-        back.setOnClickListener(v->go("home"));
+        FrameLayout back=headerButton(this, "chevron-left", "Zurück zu Zuhause", ()->go("home"));
         LinearLayout.LayoutParams backSize=new LinearLayout.LayoutParams(dp(this, 56), dp(this, 56));
         backSize.rightMargin=dp(this, 12);
         headerStart.addView(back, backSize);
