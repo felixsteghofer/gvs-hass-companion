@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+## 0.1.72 — 2026-12-02
+
+_Panel app 0.1.72._
+
 - **Favorites badges: drag to sort.** In *Badges bearbeiten*, drag a badge by
   its handle to a new place. Tapping the handle still offers *Nach vorn* and
   *Nach hinten*.
