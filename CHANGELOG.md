@@ -7,6 +7,9 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- The panel calendar opens on today and moves to the new day at midnight.
+  You can still browse other dates while the calendar is open.
+
 ## 0.1.70 — 2026-11-25
 
 _Panel app 0.1.70._

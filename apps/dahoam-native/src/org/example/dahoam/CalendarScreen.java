@@ -35,6 +35,7 @@ final class CalendarScreen {
     private LinearLayout root;
     private YearMonth month;
     private LocalDate selected;
+    private LocalDate lastToday;
     private CalendarModel model;
     private LocalDate loadedFrom;
     private long loadedAt;
@@ -85,17 +86,21 @@ final class CalendarScreen {
         return LocalDate.now(zone==null?ZoneId.systemDefault():zone);
     }
 
+    void resetFocus() {
+        lastToday=null;
+    }
+
     void build(LinearLayout content) {
-        if (selected==null) {
-            selected=today();
-            month=YearMonth.from(selected);
-        }
         root=column(activity);
         content.addView(root, new LinearLayout.LayoutParams(-1, -2));
         draw();
         load(false);
         ui.removeCallbacks(periodic);
         ui.postDelayed(periodic, REFRESH_MS);
+    }
+
+    void refreshToday() {
+        if (root!=null&&root.isAttachedToWindow()&&!today().equals(lastToday)) draw();
     }
 
     private void periodicRefresh() {
@@ -139,6 +144,11 @@ final class CalendarScreen {
     }
 
     private void draw() {
+        LocalDate today=today();
+        if (!today.equals(lastToday)) {
+            lastToday=selected=today;
+            month=YearMonth.from(today);
+        }
         root.removeAllViews();
         root.addView(toolbar());
         gap(root, 14);
