@@ -60,6 +60,14 @@ final class ChartTest {
         check(!HaCommands.supported("vacuum.test", dreame, services, "dreame_vacuum.vacuum_clean_segment", segment),
                 "Duplicate room selection rejected");
         segment.put("segments", new JSONArray("[1]"));
+        dreame.getJSONObject("attributes").put("customized_cleaning", true);
+        check(HaCommands.supported("vacuum.test", dreame, services, "dreame_vacuum.vacuum_clean_segment", segment),
+                "Per-room settings allow room cleaning with one pass");
+        segment.put("repeats", 2);
+        check(!HaCommands.supported("vacuum.test", dreame, services, "dreame_vacuum.vacuum_clean_segment", segment),
+                "Per-room settings reject an overriding pass count");
+        segment.put("repeats", 1);
+        dreame.getJSONObject("attributes").remove("customized_cleaning");
         JSONObject command=HaCommands.request(1, "vacuum.test", "dreame_vacuum.vacuum_clean_segment", segment);
         check(command.optString("domain").equals("dreame_vacuum")&&!command.getJSONObject("service_data").has("expected_map"),
                 "Only permitted Dreame service and public payload transmitted");

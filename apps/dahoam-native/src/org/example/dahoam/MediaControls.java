@@ -103,10 +103,20 @@ final class MediaControls extends LinearLayout {
         left.addView(playback);
         if (sonos) {
             gap(left, 16);
-            TextView favorites=button(context, "Sonos-Favoriten", host::favorites);
-            favorites.setMinHeight(dp(context, 56));
-            favorites.setPadding(dp(context, 20), dp(context, 6), dp(context, 20), dp(context, 6));
+            LinearLayout favorites=row(context);
+            favorites.setGravity(Gravity.CENTER_VERTICAL);
+            favorites.setMinimumHeight(dp(context, 56));
+            favorites.setPadding(dp(context, 16), dp(context, 6), dp(context, 20), dp(context, 6));
+            favorites.setBackground(new RippleDrawable(ColorStateList.valueOf(0x18009fc7), outline(PANEL, dp(context, 12)), null));
+            favorites.addView(Icons.view(context, "heart", CYAN, 24, false));
+            TextView label=text(context, "Sonos-Favoriten", 14, TEXT);
+            label.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2, -2);
+            lp.leftMargin=dp(context, 8);
+            favorites.addView(label, lp);
             favorites.setContentDescription("Sonos-Favoriten auswählen");
+            favorites.setClickable(true);
+            favorites.setOnClickListener(v->host.favorites());
             favorites.setEnabled(!busy);
             favorites.setAlpha(busy?.4f:1);
             left.addView(favorites, new LinearLayout.LayoutParams(-2, -2));
@@ -127,7 +137,6 @@ final class MediaControls extends LinearLayout {
                 right.addView(steps);
             }
         }
-        host.options(right, "Quelle", "select_source", "source", attrs.optJSONArray("source_list"), attrs.optString("source"));
         host.options(right, "Klang", "select_sound_mode", "sound_mode", attrs.optJSONArray("sound_mode_list"), attrs.optString("sound_mode"));
         if (right.getChildCount()>0) addView(right, rp);
     }
@@ -210,15 +219,19 @@ final class MediaControls extends LinearLayout {
         JSONObject payload=json("is_volume_muted", !muted);
         if (!host.can("volume_mute", payload)) return;
         Context c=getContext();
-        TextView b=button(c, muted?"Ton an":"Stumm", ()->host.send("volume_mute", payload));
-        b.setContentDescription(muted?"Ton einschalten":"Stummschalten");
-        if (muted) {
-            b.setTextColor(AMBER);
-            b.setBackground(bg((AMBER&0x00ffffff)|0x22000000, dp(c, 14)));
-        }
+        // Icon shows the current state: speaker with waves while audible, crossed-out speaker in amber while muted.
+        FrameLayout b=new FrameLayout(c);
+        b.addView(Icons.view(c, muted?"speaker-off":"speaker", muted?AMBER:CYAN, 28, false),
+                new FrameLayout.LayoutParams(dp(c, 28), dp(c, 28), Gravity.CENTER));
+        String label=muted?"Ton einschalten":"Stummschalten";
+        b.setContentDescription(label);
+        b.setTooltipText(label);
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22009fc7),
+                bg(muted?(AMBER&0x00ffffff)|0x22000000:NAV, dp(c, 14)), null));
+        b.setOnClickListener(v->host.send("volume_mute", payload));
         b.setEnabled(!busy);
         b.setAlpha(busy?.4f:1);
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0, dp(c, 60), 1.4f);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0, dp(c, 60), 1);
         p.leftMargin=dp(c, row.getChildCount()==0?0:8);
         row.addView(b, p);
     }

@@ -65,7 +65,9 @@ final class HaCommands {
         }
         if (action.equals("dreame_vacuum.vacuum_clean_segment")) {
             if (!domain.equals("vacuum")||!keys(data, "segments", "repeats", "expected_map")||!range(data, "repeats", 1, 3)
-                    ||data.optDouble("repeats")!=Math.rint(data.optDouble("repeats"))||a.optBoolean("customized_cleaning")
+                    ||data.optDouble("repeats")!=Math.rint(data.optDouble("repeats"))
+                    // With per-room ("customized") settings the robot uses each room's stored passes; only 1 is sent.
+                    ||a.optBoolean("customized_cleaning")&&data.optDouble("repeats")!=1
                     ||!a.optString("selected_map").equals(data.optString("expected_map"))||data.optString("expected_map")
                     .isEmpty()) return false;
             JSONArray selected=data.optJSONArray("segments");

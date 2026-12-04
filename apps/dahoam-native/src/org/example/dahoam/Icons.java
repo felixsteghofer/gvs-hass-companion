@@ -230,6 +230,20 @@ final class Icons extends View {
                 line(15, 11, 18, 11);
                 line(15, 15, 18, 15);
                 break;
+            case "heart":
+                heart();
+                break;
+            case "speaker":
+            case "speaker-off":
+                path(3, 9, 7, 9, 12, 5, 12, 19, 7, 15, 3, 15, 3, 9);
+                if (kind.equals("speaker")) {
+                    arc(11, 8.5f, 18, 15.5f, -50, 100);
+                    arc(11, 5, 22, 19, -50, 100);
+                } else {
+                    line(16, 9.5f, 21, 14.5f);
+                    line(21, 9.5f, 16, 14.5f);
+                }
+                break;
             case "music":
                 path(8, 18, 8, 5, 20, 3, 20, 16);
                 line(8, 9, 20, 7);
@@ -444,6 +458,25 @@ final class Icons extends View {
             case "tools":
                 path(5, 3, 9, 7, 7, 10, 3, 7, 3, 11, 8, 14, 18, 22, 22, 18, 13, 9, 13, 4, 9, 2);
                 break;
+            case "refresh":
+                arc(4, 4, 20, 20, -60, 300);
+                path(20, 3, 20, 8.5f, 14.5f, 8.5f);
+                break;
+            case "trash":
+                line(4, 6, 20, 6);
+                path(9, 6, 9, 3, 15, 3, 15, 6);
+                path(6, 6, 7, 21, 17, 21, 18, 6);
+                line(10, 10, 10, 17);
+                line(14, 10, 14, 17);
+                break;
+            case "locate":
+                circle(12, 12, 7);
+                circle(12, 12, 2.5f);
+                line(12, 2, 12, 5);
+                line(12, 19, 12, 22);
+                line(2, 12, 5, 12);
+                line(19, 12, 22, 12);
+                break;
             case "person":
                 circle(12, 7, 4);
                 arc(4, 12, 20, 27, 180, 180);
@@ -479,6 +512,19 @@ final class Icons extends View {
         Path path=new Path();
         path.moveTo(a[0], a[1]);
         for (int n=2;n<a.length;n+=2) path.lineTo(a[n], a[n+1]);
+        c.drawPath(path, p);
+    }
+
+    private void heart() {
+        Path path=new Path();
+        path.moveTo(12, 20.5f);
+        path.cubicTo(5, 15.5f, 2.5f, 12, 2.5f, 8.5f);
+        path.cubicTo(2.5f, 5.5f, 4.8f, 3.5f, 7.5f, 3.5f);
+        path.cubicTo(9.5f, 3.5f, 11, 4.7f, 12, 6.5f);
+        path.cubicTo(13, 4.7f, 14.5f, 3.5f, 16.5f, 3.5f);
+        path.cubicTo(19.2f, 3.5f, 21.5f, 5.5f, 21.5f, 8.5f);
+        path.cubicTo(21.5f, 12, 19, 15.5f, 12, 20.5f);
+        path.close();
         c.drawPath(path, p);
     }
 

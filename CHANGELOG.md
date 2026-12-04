@@ -7,6 +7,21 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- **Media player: icons instead of words.** *Sonos-Favoriten* gets a heart
+  icon, and the mute button is now a speaker icon (crossed out in amber while
+  muted). The *Quelle · Auswählen* button is gone; the current source still
+  shows as a badge.
+- **Robot vacuums: a real panel card.** The map sits beside the controls. On
+  the Dreame, rooms are big tap-to-select chips, and one main button reads
+  *Alles reinigen*, *2 Räume reinigen*, *Pause* or *Fortsetzen* to match.
+  Station, stop and find are icon buttons. Suction is a row of choices.
+  Battery, the last run, errors, low water and remaining brush, filter and
+  sensor life show at a glance (amber when due). Room cleaning now also works
+  when the Dreame uses per-room settings: those settings then apply, and the
+  pass count is hidden. Cleaning mode, water level, carpet mode, spot cleaning,
+  the live camera and the raw entity list are gone from the panel; use HA or
+  the robot's app for them.
+
 ## 0.1.74 — 2026-12-04
 
 _Panel app 0.1.73 (unchanged)._

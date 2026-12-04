@@ -639,111 +639,23 @@ final class NativeCards {
     }
 
     private void robot(LinearLayout c, JSONObject spec, String entity, boolean expanded) {
-        LinearLayout info=c, mapPanel=c;
-        if (expanded) {
-            LinearLayout body=row(activity);
-            body.setGravity(Gravity.TOP);
-            c.addView(body);
-            mapPanel=column(activity);
-            info=column(activity);
-            LinearLayout.LayoutParams mapSize=new LinearLayout.LayoutParams(0, -2, 1.7f);
-            mapSize.rightMargin=dp(activity, 24);
-            body.addView(mapPanel, mapSize);
-            body.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
-        }
-        JSONObject robot=state(entity), a=HaCommands.attrs(robot);
-        info.addView(text(activity, value(entity, ""), 25, CYAN));
-        LinearLayout metrics=row(activity);
-        for (String key:Arrays.asList("battery_level", "cleaned_area", "cleaning_time",
-                "error")) if (a.has(key)) metrics.addView(text(activity, key.replace('_', ' ')+" · "+a.optString(key)+"  ", 13, MUTED));
-        info.addView(metrics);
-        String map=spec.optString("map_entity");
-        if (!map.isEmpty()) {
-            MapImage image=new MapImage(activity);
-            mapPanel.addView(image, new LinearLayout.LayoutParams(-1, dp(activity, 320)));
-            TextView status=text(activity, "Karte wird geladen …", 12, MUTED);
-            mapPanel.addView(status);
-            String path=picturePath(map, "");
-            loadImage(image, status, path, false);
-            mapPanel.addView(button(activity, "Karte aktualisieren", ()->loadImage(image, status, path, true)));
-        }
-        host.controls(info, entity);
-        if (spec.optString("type").equals("custom:dahoam-dreame-card")) roomCleaning(info, entity, a);
-        for (String key:Arrays.asList("cleaning_mode_entity", "water_level_entity", "wash_entity", "dry_entity", "empty_entity",
-                "carpet_mode_entity")) {
-            String id=spec.optString(key);
-            if (id.isEmpty()) continue;
-            info.addView(text(activity, name(id)+" · "+value(id, ""), 14, MUTED));
-            host.controls(info, id);
-        }
-        JSONObject rows=new JSONObject();
-        JSONArray ids=new JSONArray();
-        for (String key:Arrays.asList("battery_entity", "area_entity", "time_entity", "error_entity", "main_brush_entity",
-                "side_brush_entity", "filter_entity", "sensor_cleaning_entity")) if (!spec.optString(key)
-                .isEmpty()) ids.put(spec.optString(key));
-        try {
-            rows.put("entities", ids);
-        } catch (Exception ignored) {
-            Logs.ignored("NativeCards.robot", ignored);
-        }
-        entityRows(info, rows);
-        String camera=spec.optString("live_camera_entity");
-        if (!camera.isEmpty()) info.addView(button(activity, "Kamera öffnen", ()->liveCamera(camera)));
-
-    }
-
-    private void roomCleaning(LinearLayout c, String entity, JSONObject attributes) {
-        JSONObject maps=attributes.optJSONObject("rooms");
-        String mapId=attributes.optString("selected_map");
-        JSONArray rooms=maps==null?null:maps.optJSONArray(mapId);
-        if (rooms==null||rooms.length()==0||attributes.optBoolean("customized_cleaning")) return;
-        List<Integer> ids=new ArrayList<>();
-        List<String> names=new ArrayList<>();
-        for (int i=0;i<rooms.length()&&i<64;i++) {
-            JSONObject room=rooms.optJSONObject(i);
-            if (room!=null&&room.optInt("id")>0) {
-                ids.add(room.optInt("id"));
-                names.add(room.optString("name", "Raum "+room.optInt("id")));
+        RobotCard.build(activity, c, spec, entity, expanded, new RobotCard.Host() {
+            public JSONObject state(String id) {
+                return NativeCards.this.state(id);
             }
-        }
-        if (ids.isEmpty()) return;
-        JSONObject probe=json("segments", new JSONArray().put(ids.get(0)));
-        try {
-            probe.put("repeats", 1).put("expected_map", mapId);
-        } catch (Exception ignored) {
-            Logs.ignored("NativeCards.roomCleaning", ignored);
-        }
-        if (!host.can(entity, "dreame_vacuum.vacuum_clean_segment", probe)) return;
-        c.addView(button(activity, "Räume reinigen …", ()->{
-            boolean[] checked=new boolean[ids.size()];
-            int[] repeats={1};
-            LinearLayout title=column(activity);
-            title.setPadding(dp(activity, 24), dp(activity, 16), dp(activity, 24), 0);
-            title.addView(text(activity, "Räume auswählen", 23, TEXT));
-            TextView repeatButton=button(activity, "1 Durchgang", ()->{});
-            repeatButton.setOnClickListener(v->{
-                repeats[0]=repeats[0]%3+1;
-                repeatButton.setText(repeats[0]+(repeats[0]==1?" Durchgang":" Durchgänge"));
-            });
-            title.addView(repeatButton);
-            AlertDialog dialog=settingsDialog(activity).setCustomTitle(title)
-                    .setMultiChoiceItems(names.toArray(new String[0]), checked, (d, index, selected)->checked[index]=selected)
-                    .setPositiveButton("Reinigung starten", null).setNegativeButton("Abbrechen", null).create();
-            dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-                JSONArray selected=new JSONArray();
-                for (int i=0;i<checked.length;i++) if (checked[i]) selected.put(ids.get(i));
-                if (selected.length()==0) return;
-                JSONObject command=json("segments", selected);
-                try {
-                    command.put("repeats", repeats[0]).put("expected_map", mapId);
-                } catch (Exception ignored) {
-                    Logs.ignored("NativeCards.roomCleaning", ignored);
-                }
-                host.send(entity, "dreame_vacuum.vacuum_clean_segment", command);
-                dialog.dismiss();
-            }));
-            dialog.show();
-        }));
+            public boolean can(String id, String action, JSONObject data) {
+                return host.can(id, action, data);
+            }
+            public void send(String id, String action, JSONObject data) {
+                host.send(id, action, data);
+            }
+            public boolean busy(String id) {
+                return ha.busy(id);
+            }
+            public void map(MapImage image, TextView status, String camera, boolean force) {
+                loadImage(image, status, picturePath(camera, ""), force);
+            }
+        });
     }
 
     private JSONObject configuredAction(JSONObject spec) {

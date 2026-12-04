@@ -7,7 +7,7 @@ an initial implementation, not full parity with every custom dashboard card.
 
 The [card consistency, HA portability and performance review](../../docs/dahoam-card-review.md)
 records the current renderer coverage, recommended removals/rewrites and remaining
-UI-thread risks. Vacuum redesign is deferred. Imported media presentation cards
+UI-thread risks. Robot vacuums use a dedicated panel card (`RobotCard`). Imported media presentation cards
 and registry players share the same native detail controls. Android notifications
 provide a persistent return shortcut, with notification access under KNX & Sicherung.
 
@@ -127,7 +127,9 @@ the app clears it. This version starts remembering destinations when first run.
   HLS playback with sound using bundled Media3. Live viewers start unmuted with a
   session mute control; audio requires a supported track from HA. Still images
   remain silent. Test mode suppresses camera sound. No system player or WebView replacement.
-- Zoomable vacuum maps, Dreame room/repeat selection and everyday robot controls.
+- Robot vacuum card: zoomable map, Dreame room chips with one context-aware start button,
+  suction choices, station actions and maintenance at a glance. Cleaning mode, water level,
+  carpet mode, spot cleaning and the live camera stay in HA/the robot app.
   Custom mower maps/zones are deferred; standard mower controls remain available.
   Navigation, source selection and command validation remain native.
 - **Einstellungen → Geräte → Bearbeiten** chooses HA, local KNX or display-only, and its room
