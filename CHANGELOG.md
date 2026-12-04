@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+## 0.1.77 — 2026-12-04
+
+_Panel app 0.1.77._
+
 - **Dreame: room order and per-room settings on the panel.** Rooms appear in
   the robot's cleaning order. *Bearbeiten* turns them into a list: move a room
   with ↑/↓ and *Reihenfolge speichern*. Tap a room to set its mode (Saugen,
