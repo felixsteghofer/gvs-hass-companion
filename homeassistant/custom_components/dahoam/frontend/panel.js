@@ -265,7 +265,11 @@ class DahoamPanel extends HTMLElement {
     root.querySelector("#reset-targets").disabled = !this.draftTargets || this.savingTargets;
     const alert = root.querySelector("#target-error");
     alert.textContent = this.targetError || ""; alert.hidden = !alert.textContent;
-    if (holder.firstElementChild?.localName === "ha-selector") holder.firstElementChild.disabled = !!this.savingTargets;
+    if (holder.firstElementChild?.localName === "ha-selector") {
+      // HA's target picker is controlled: it only reports changes, so hand the new value back or removals never show.
+      holder.firstElementChild.disabled = !!this.savingTargets;
+      holder.firstElementChild.value = this.draftTargets || this.state.sync_targets || {};
+    }
     if (holder.firstChild && !force) return;
     if (!(await loadForms())) { holder.innerHTML = '<p class="error">The entity picker could not be loaded. Reload the page and try again.</p>'; return; }
     holder.innerHTML = "";

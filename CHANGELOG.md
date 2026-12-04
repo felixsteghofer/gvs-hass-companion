@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- **Show on panel: removing entities works again.** Clicking × on an entity,
+  area, device or label in the entity picker now removes it, including
+  entities Home Assistant no longer finds. Save to apply.
+
 ## 0.1.73 — 2026-12-02
 
 _Panel app 0.1.73._
