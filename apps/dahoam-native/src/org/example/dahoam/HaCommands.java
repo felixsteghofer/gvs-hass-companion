@@ -40,9 +40,10 @@ final class HaCommands {
         if (state==null||data==null) return false;
         String domain=EntitySync.domain(entity);
         boolean nav=Arrays.asList("navimower.mow", "navimower.continue_task").contains(action);
-        String actionDomain=nav?"navimower":action.equals("dreame_vacuum.vacuum_clean_segment")?"dreame_vacuum":domain,
+        boolean dreame=DREAME.contains(action);
+        String actionDomain=nav?"navimower":dreame?"dreame_vacuum":domain,
                 service=domain.equals("media_player")&&action.equals("browse_favorites")?"play_media":nav
-                ?action.substring("navimower.".length()):actionDomain.equals(domain)?action:"vacuum_clean_segment";
+                ?action.substring("navimower.".length()):dreame?action.substring("dreame_vacuum.".length()):action;
         JSONObject offered=services.optJSONObject(actionDomain);
         if (offered==null||!offered.has(service)) return false;
         JSONObject a=attrs(state);
@@ -62,6 +63,26 @@ final class HaCommands {
                 if (!Double.isFinite(id)||id<1||id>Integer.MAX_VALUE||id!=Math.rint(id)||!ids.add((int) id)) return false;
             }
             return true;
+        }
+        if (action.equals("dreame_vacuum.vacuum_set_cleaning_sequence")) {
+            if (!domain.equals("vacuum")||!keys(data, "cleaning_sequence", "expected_map")||!sameMap(a, data)||running(value, a)) return false;
+            Set<Integer> valid=roomIds(a), seen=new HashSet<>();
+            JSONArray order=data.optJSONArray("cleaning_sequence");
+            if (order==null||order.length()!=valid.size()) return false;
+            for (int i=0;i<order.length();i++) {
+                int id=wholeNumber(order.opt(i));
+                if (!valid.contains(id)||!seen.add(id)) return false;
+            }
+            return true;
+        }
+        if (action.equals("dreame_vacuum.vacuum_set_custom_cleaning")) {
+            // One room per call; values within the ranges the Dreame integration accepts.
+            if (!domain.equals("vacuum")||!keys(data, "segment_id", "suction_level", "repeats", "cleaning_mode", "wetness_level", "expected_map")
+                    ||!sameMap(a, data)||running(value, a)) return false;
+            if (!single(data, "segment_id", 1, Integer.MAX_VALUE)||!roomIds(a).contains(wholeNumber(data.optJSONArray("segment_id").opt(0)))
+                    ||!single(data, "suction_level", 0, 3)||!single(data, "repeats", 1, 3)) return false;
+            if (data.has("cleaning_mode")&&!single(data, "cleaning_mode", 0, 2)) return false;
+            return !data.has("wetness_level")||single(data, "wetness_level", 1, 32);
         }
         if (action.equals("dreame_vacuum.vacuum_clean_segment")) {
             if (!domain.equals("vacuum")||!keys(data, "segments", "repeats", "expected_map")||!range(data, "repeats", 1, 3)
@@ -195,19 +216,55 @@ final class HaCommands {
         return false;
     }
 
+    static final Set<String> DREAME=new HashSet<>(Arrays.asList("dreame_vacuum.vacuum_clean_segment",
+            "dreame_vacuum.vacuum_set_cleaning_sequence", "dreame_vacuum.vacuum_set_custom_cleaning"));
+
+    private static boolean sameMap(JSONObject a, JSONObject data) {
+        return !data.optString("expected_map").isEmpty()&&a.optString("selected_map").equals(data.optString("expected_map"));
+    }
+
+    /** Room settings and order can only change while the robot is not on a job. */
+    private static boolean running(String state, JSONObject a) {
+        return Arrays.asList("cleaning", "paused", "returning", "error").contains(state)||a.optBoolean("started");
+    }
+
+    private static Set<Integer> roomIds(JSONObject a) {
+        Set<Integer> ids=new HashSet<>();
+        JSONObject maps=a.optJSONObject("rooms");
+        JSONArray rooms=maps==null?null:maps.optJSONArray(a.optString("selected_map"));
+        for (int i=0;rooms!=null&&i<rooms.length();i++) {
+            JSONObject room=rooms.optJSONObject(i);
+            if (room!=null&&room.optInt("id")>0) ids.add(room.optInt("id"));
+        }
+        return ids;
+    }
+
+    private static int wholeNumber(Object value) {
+        if (!(value instanceof Number)) return Integer.MIN_VALUE;
+        double n=((Number) value).doubleValue();
+        return n==Math.rint(n)&&n>=Integer.MIN_VALUE&&n<=Integer.MAX_VALUE?(int) n:Integer.MIN_VALUE;
+    }
+
+    private static boolean single(JSONObject data, String key, int min, int max) {
+        JSONArray list=data.optJSONArray(key);
+        if (list==null||list.length()!=1) return false;
+        int n=wholeNumber(list.opt(0));
+        return n!=Integer.MIN_VALUE&&n>=min&&n<=max;
+    }
+
     static JSONObject request(int id, String entity, String action, JSONObject data) throws JSONException {
         return request(id, entity, action, data, null);
     }
 
     static JSONObject request(int id, String entity, String action, JSONObject data, JSONObject route) throws JSONException {
-        boolean segment=action.equals("dreame_vacuum.vacuum_clean_segment"), nav=Arrays.asList("navimower.mow", "navimower.continue_task")
+        boolean segment=DREAME.contains(action), nav=Arrays.asList("navimower.mow", "navimower.continue_task")
                 .contains(action);
         JSONObject payload=new JSONObject(data.toString());
         payload.remove("expected_map");
         payload.remove("expected_revision");
         JSONObject request=new JSONObject().put("id", id).put("type", "call_service")
                 .put("domain", nav?"navimower":segment?"dreame_vacuum":EntitySync.domain(entity))
-                .put("service", nav?action.substring("navimower.".length()):segment?"vacuum_clean_segment":action)
+                .put("service", nav?action.substring("navimower.".length()):segment?action.substring("dreame_vacuum.".length()):action)
                 .put("service_data", payload);
         if (nav) {
             String device=route==null?"":route.optString("device_id");

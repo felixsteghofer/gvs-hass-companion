@@ -250,7 +250,20 @@ final class RobotCard {
             JSONObject room=rooms.optJSONObject(i);
             if (room!=null&&room.optInt("id")>0) out.add(room);
         }
+        // Show rooms in the robot's cleaning order; rooms missing from it keep their place at the end.
+        List<Integer> order=sequence();
+        out.sort(Comparator.comparingInt(room->{
+            int at=order.indexOf(room.optInt("id"));
+            return at<0?1000+room.optInt("id"):at;
+        }));
         return out;
+    }
+
+    private List<Integer> sequence() {
+        List<Integer> order=new ArrayList<>();
+        JSONArray raw=a.optJSONArray("cleaning_sequence");
+        for (int i=0;raw!=null&&i<raw.length();i++) order.add(raw.optInt(i));
+        return order;
     }
 
     private Set<Integer> selected() {
@@ -288,9 +301,14 @@ final class RobotCard {
         if (!host.can(entity, SEGMENT, probe)&&online) return;
         boolean locked=!online||busy||Arrays.asList("cleaning", "paused", "returning").contains(raw);
         if (!expanded) gap(target, 18);
+        if (EDITING.contains(key())&&!locked) {
+            editor(target, rooms);
+            return;
+        }
+        EDITING.remove(key());
         LinearLayout head=row(c);
         Set<Integer> selected=selected();
-        head.addView(text(c, selected.isEmpty()?"Räume · antippen zum Auswählen":selected.size()+" von "+rooms.size()+" Räumen", 14, MUTED),
+        head.addView(text(c, selected.isEmpty()?"Räume":selected.size()+" von "+rooms.size()+" Räumen", 14, MUTED),
                 new LinearLayout.LayoutParams(0, -2, 1));
         if (!selected.isEmpty()) head.addView(small("Leeren", ()->{
             SELECTED.remove(key());
@@ -302,6 +320,17 @@ final class RobotCard {
             SELECTED.put(key(), all);
             refresh(target);
         }));
+        if (!locked&&(canOrder(rooms)||roomSettings()!=null)) {
+            TextView edit=small("Bearbeiten", ()->{
+                EDITING.add(key());
+                DRAFT.remove(key());
+                refresh(target);
+            });
+            edit.setContentDescription("Reihenfolge und Raumeinstellungen bearbeiten");
+            LinearLayout.LayoutParams ep=new LinearLayout.LayoutParams(-2, -2);
+            ep.leftMargin=dp(c, 8);
+            head.addView(edit, ep);
+        }
         target.addView(head);
         gap(target, 6);
         Flow grid=new Flow(c, dp(c, 8));
@@ -347,6 +376,223 @@ final class RobotCard {
             }
             target.addView(passes);
         }
+    }
+
+    // --- room order and per-room settings ----------------------------------------------------------
+
+    static final String ORDER="dreame_vacuum.vacuum_set_cleaning_sequence", CUSTOM="dreame_vacuum.vacuum_set_custom_cleaning";
+    private static final Set<String> EDITING=new HashSet<>();
+    private static final Map<String, List<Integer>> DRAFT=new HashMap<>();
+    private static final String[] MODES={"Saugen", "Wischen", "Saugen & Wischen"}, SUCTION={"Leise", "Normal", "Stark", "Turbo"};
+
+    private JSONObject orderCommand(List<Integer> order) {
+        JSONObject command=new JSONObject();
+        try {
+            command.put("cleaning_sequence", new JSONArray(order)).put("expected_map", mapName());
+        } catch (JSONException ignored) {
+            Logs.ignored("RobotCard.orderCommand", ignored);
+        }
+        return command;
+    }
+
+    private boolean canOrder(List<JSONObject> rooms) {
+        List<Integer> ids=new ArrayList<>();
+        for (JSONObject room:rooms) ids.add(room.optInt("id"));
+        return host.can(entity, ORDER, orderCommand(ids));
+    }
+
+    /** Per-room settings from the map camera (Dreame keeps them there), or null when the panel cannot see it. */
+    private JSONObject roomSettings() {
+        String map=spec.optString("map_entity");
+        JSONObject state=map.isEmpty()?null:host.state(map);
+        JSONObject rooms=state==null?null:HaCommands.attrs(state).optJSONObject("rooms");
+        return rooms==null||rooms.length()==0?null:rooms;
+    }
+
+    private String summary(JSONObject room) {
+        if (room==null) return "";
+        List<String> parts=new ArrayList<>();
+        int mode=room.optInt("cleaning_mode", -1), suction=room.optInt("suction_level", -1), times=room.optInt("cleaning_times", 0);
+        if (mode>=0&&mode<MODES.length) parts.add(MODES[mode]);
+        if (suction>=0&&suction<SUCTION.length&&mode!=1) parts.add(SUCTION[suction]);
+        if (times>0) parts.add(times+"×");
+        if (mode>=1&&room.has("wetness_level")) parts.add("Feuchte "+room.optInt("wetness_level"));
+        return String.join(" · ", parts);
+    }
+
+    private void editor(LinearLayout target, List<JSONObject> rooms) {
+        Map<Integer, JSONObject> byId=new HashMap<>();
+        for (JSONObject room:rooms) byId.put(room.optInt("id"), room);
+        List<Integer> current=new ArrayList<>();
+        for (JSONObject room:rooms) current.add(room.optInt("id"));
+        List<Integer> order=DRAFT.containsKey(key())?DRAFT.get(key()):current;
+        boolean sortable=canOrder(rooms), changed=!order.equals(current);
+        JSONObject settings=roomSettings();
+        LinearLayout head=row(c);
+        head.addView(text(c, settings==null?"Reihenfolge":sortable?"Reihenfolge · Raum antippen für Einstellungen":"Raum antippen für Einstellungen", 14, MUTED),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        head.addView(small("Fertig", ()->{
+            EDITING.remove(key());
+            DRAFT.remove(key());
+            refresh(target);
+        }));
+        target.addView(head);
+        gap(target, 6);
+        for (int i=0;i<order.size();i++) {
+            int id=order.get(i), index=i;
+            JSONObject room=byId.get(id);
+            if (room==null) continue;
+            String name=room.optString("name", "Raum "+id);
+            JSONObject roomSetting=settings==null?null:settings.optJSONObject(String.valueOf(id));
+            LinearLayout line=row(c);
+            line.setMinimumHeight(dp(c, 60));
+            line.setPadding(dp(c, 12), dp(c, 4), dp(c, 4), dp(c, 4));
+            line.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22009fc7), outline(PANEL, dp(c, 12)), null));
+            TextView number=text(c, String.valueOf(i+1), 16, CYAN);
+            number.setMinWidth(dp(c, 26));
+            line.addView(number);
+            LinearLayout labels=column(c);
+            TextView label=text(c, name, 16, TEXT);
+            label.setMaxLines(1);
+            labels.addView(label);
+            String detail=summary(roomSetting);
+            if (!detail.isEmpty()) labels.addView(text(c, detail, 13, MUTED));
+            line.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+            if (roomSetting!=null) {
+                line.setContentDescription(name+", "+detail+". Einstellungen öffnen");
+                line.setOnClickListener(v->roomDialog(target, id, name, roomSetting));
+            }
+            if (sortable) {
+                line.addView(arrow("up", name+" früher reinigen", index>0, ()->{
+                    List<Integer> next=new ArrayList<>(order);
+                    Collections.swap(next, index, index-1);
+                    DRAFT.put(key(), next);
+                    refresh(target);
+                }));
+                line.addView(arrow("down", name+" später reinigen", index<order.size()-1, ()->{
+                    List<Integer> next=new ArrayList<>(order);
+                    Collections.swap(next, index, index+1);
+                    DRAFT.put(key(), next);
+                    refresh(target);
+                }));
+            }
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1, -2);
+            lp.bottomMargin=dp(c, 6);
+            target.addView(line, lp);
+        }
+        if (settings==null) {
+            gap(target, 2);
+            target.addView(text(c, "Raumeinstellungen brauchen die Kartenentität ("+spec.optString("map_entity")+") im Panel-Profil.", 13, MUTED));
+        }
+        if (sortable) {
+            gap(target, 8);
+            JSONObject command=orderCommand(order);
+            TextView save=primary(c, "Reihenfolge speichern", ()->{
+                host.send(entity, ORDER, command);
+                DRAFT.remove(key());
+                refresh(target);
+            });
+            boolean allowed=changed&&!busy&&host.can(entity, ORDER, command);
+            save.setEnabled(allowed);
+            save.setAlpha(allowed?1:.4f);
+            target.addView(save, new LinearLayout.LayoutParams(-1, dp(c, 56)));
+        }
+    }
+
+    private View arrow(String icon, String label, boolean enabled, Runnable action) {
+        FrameLayout b=iconButton(c, icon, CYAN, 24, label, action);
+        b.setEnabled(enabled);
+        b.setAlpha(enabled?1:.25f);
+        return b;
+    }
+
+    private void roomDialog(LinearLayout target, int id, String name, JSONObject room) {
+        int[] mode={room.optInt("cleaning_mode", -1)}, suction={Math.max(0, Math.min(3, room.optInt("suction_level", 1)))},
+                times={Math.max(1, Math.min(3, room.optInt("cleaning_times", 1)))},
+                wetness={Math.max(1, Math.min(32, room.optInt("wetness_level", 16)))};
+        boolean hasMode=mode[0]>=0&&mode[0]<=2, hasWetness=room.has("wetness_level");
+        LinearLayout form=column(c);
+        form.setPadding(dp(c, 24), dp(c, 8), dp(c, 24), dp(c, 8));
+        Runnable[] redraw=new Runnable[1];
+        redraw[0]=()->{
+            form.removeAllViews();
+            if (hasMode) segmented(form, "Modus", MODES, mode[0], v->{
+                mode[0]=v;
+                redraw[0].run();
+            });
+            if (!hasMode||mode[0]!=1) segmented(form, "Saugkraft", SUCTION, suction[0], v->{
+                suction[0]=v;
+                redraw[0].run();
+            });
+            segmented(form, "Durchgänge", new String[]{"1×", "2×", "3×"}, times[0]-1, v->{
+                times[0]=v+1;
+                redraw[0].run();
+            });
+            if (hasWetness&&(!hasMode||mode[0]>=1)) {
+                gap(form, 14);
+                LinearLayout top=row(c);
+                top.addView(text(c, "Feuchtigkeit", 14, MUTED), new LinearLayout.LayoutParams(0, -2, 1));
+                TextView value=text(c, String.valueOf(wetness[0]), 18, TEXT);
+                top.addView(value);
+                form.addView(top);
+                SeekBar slider=new SeekBar(c);
+                slider.setMax(31);
+                slider.setProgress(wetness[0]-1);
+                slider.setContentDescription("Feuchtigkeit 1 bis 32");
+                slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                    public void onProgressChanged(SeekBar bar, int progress, boolean user) {
+                        wetness[0]=progress+1;
+                        value.setText(String.valueOf(wetness[0]));
+                    }
+                    public void onStartTrackingTouch(SeekBar bar) {}
+                    public void onStopTrackingTouch(SeekBar bar) {}
+                });
+                form.addView(slider, new LinearLayout.LayoutParams(-1, dp(c, 56)));
+            }
+        };
+        redraw[0].run();
+        ScrollView scroll=new ScrollView(c);
+        scroll.addView(form);
+        android.app.AlertDialog dialog=settingsDialog(c).setTitle(name).setView(scroll)
+                .setPositiveButton("Speichern", null).setNegativeButton("Abbrechen", null).create();
+        dialog.setOnShowListener(d->dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            JSONObject command=new JSONObject();
+            try {
+                command.put("segment_id", new JSONArray().put(id)).put("suction_level", new JSONArray().put(suction[0]))
+                        .put("repeats", new JSONArray().put(times[0])).put("expected_map", mapName());
+                if (hasMode) command.put("cleaning_mode", new JSONArray().put(mode[0]));
+                if (hasWetness) command.put("wetness_level", new JSONArray().put(wetness[0]));
+            } catch (JSONException ignored) {
+                Logs.ignored("RobotCard.roomDialog", ignored);
+            }
+            if (!host.can(entity, CUSTOM, command)) {
+                Toast.makeText(c, "Raumeinstellungen sind gerade nicht änderbar", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            host.send(entity, CUSTOM, command);
+            dialog.dismiss();
+        }));
+        dialog.show();
+    }
+
+    private interface Pick {
+        void picked(int index);
+    }
+
+    private void segmented(LinearLayout form, String title, String[] labels, int current, Pick pick) {
+        gap(form, 14);
+        form.addView(text(c, title, 14, MUTED));
+        gap(form, 6);
+        LinearLayout row=row(c);
+        for (int i=0;i<labels.length;i++) {
+            int index=i;
+            TextView b=choice(labels[i], i==current, true, ()->pick.picked(index));
+            b.setMaxLines(1);
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0, dp(c, 52), 1);
+            p.leftMargin=dp(c, i==0?0:6);
+            row.addView(b, p);
+        }
+        form.addView(row);
     }
 
     /** Rebuilds the card body so the room chips and the primary button stay in step. */

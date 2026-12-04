@@ -68,6 +68,31 @@ final class ChartTest {
                 "Per-room settings reject an overriding pass count");
         segment.put("repeats", 1);
         dreame.getJSONObject("attributes").remove("customized_cleaning");
+        services.getJSONObject("dreame_vacuum").put("vacuum_set_cleaning_sequence", new JSONObject()).put("vacuum_set_custom_cleaning", new JSONObject());
+        JSONObject two=new JSONObject("{state:'docked',attributes:{selected_map:'map-a',rooms:{'map-a':[{id:1},{id:2}]}}}");
+        JSONObject order=new JSONObject("{cleaning_sequence:[2,1],expected_map:'map-a'}");
+        check(HaCommands.supported("vacuum.test", two, services, "dreame_vacuum.vacuum_set_cleaning_sequence", order),
+                "Room order covering every room accepted");
+        check(!HaCommands.supported("vacuum.test", two, services, "dreame_vacuum.vacuum_set_cleaning_sequence",
+                new JSONObject("{cleaning_sequence:[2],expected_map:'map-a'}")), "Room order must list every room");
+        check(!HaCommands.supported("vacuum.test", two, services, "dreame_vacuum.vacuum_set_cleaning_sequence",
+                new JSONObject("{cleaning_sequence:[2,2],expected_map:'map-a'}")), "Room order rejects duplicates");
+        JSONObject room=new JSONObject("{segment_id:[2],suction_level:[3],repeats:[2],cleaning_mode:[2],wetness_level:[20],expected_map:'map-a'}");
+        check(HaCommands.supported("vacuum.test", two, services, "dreame_vacuum.vacuum_set_custom_cleaning", room),
+                "Per-room settings for one room accepted");
+        check(!HaCommands.supported("vacuum.test", two, services, "dreame_vacuum.vacuum_set_custom_cleaning",
+                new JSONObject(room.toString()).put("suction_level", new JSONArray("[4]"))), "Suction above Turbo rejected");
+        check(!HaCommands.supported("vacuum.test", two, services, "dreame_vacuum.vacuum_set_custom_cleaning",
+                new JSONObject(room.toString()).put("segment_id", new JSONArray("[1,2]"))), "Per-room settings change one room per call");
+        check(!HaCommands.supported("vacuum.test", two, services, "dreame_vacuum.vacuum_set_custom_cleaning",
+                new JSONObject(room.toString()).put("segment_id", new JSONArray("[9]"))), "Unknown room rejected");
+        two.put("state", "cleaning");
+        check(!HaCommands.supported("vacuum.test", two, services, "dreame_vacuum.vacuum_set_custom_cleaning", room)
+                &&!HaCommands.supported("vacuum.test", two, services, "dreame_vacuum.vacuum_set_cleaning_sequence", order),
+                "Room settings and order locked while cleaning");
+        JSONObject sent=HaCommands.request(2, "vacuum.test", "dreame_vacuum.vacuum_set_custom_cleaning", room);
+        check(sent.optString("service").equals("vacuum_set_custom_cleaning")&&!sent.getJSONObject("service_data").has("expected_map"),
+                "Per-room settings sent to the Dreame service without the map guard");
         JSONObject command=HaCommands.request(1, "vacuum.test", "dreame_vacuum.vacuum_clean_segment", segment);
         check(command.optString("domain").equals("dreame_vacuum")&&!command.getJSONObject("service_data").has("expected_map"),
                 "Only permitted Dreame service and public payload transmitted");

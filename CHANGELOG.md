@@ -7,6 +7,13 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- **Dreame: room order and per-room settings on the panel.** Rooms appear in
+  the robot's cleaning order. *Bearbeiten* turns them into a list: move a room
+  with ↑/↓ and *Reihenfolge speichern*. Tap a room to set its mode (Saugen,
+  Wischen or both), suction, passes and wetness. Both are locked while the
+  robot is on a job. Room settings need the map camera (e.g.
+  `camera.winky_map`) in the panel profile.
+
 ## 0.1.76 — 2026-12-04
 
 _Panel app 0.1.75 (unchanged)._
