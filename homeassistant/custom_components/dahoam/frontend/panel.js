@@ -261,8 +261,9 @@ class DahoamPanel extends HTMLElement {
   }
   async renderTargets(force) {
     const root = this.tabPanel("display"), holder = root.querySelector("#targets");
-    root.querySelector("#save-targets").disabled = !this.draftTargets || this.savingTargets;
-    root.querySelector("#reset-targets").disabled = !this.draftTargets || this.savingTargets;
+    // ha-button toggles on `disabled = undefined`, so always pass a boolean.
+    root.querySelector("#save-targets").disabled = !this.draftTargets || !!this.savingTargets;
+    root.querySelector("#reset-targets").disabled = !this.draftTargets || !!this.savingTargets;
     const alert = root.querySelector("#target-error");
     alert.textContent = this.targetError || ""; alert.hidden = !alert.textContent;
     if (holder.firstElementChild?.localName === "ha-selector") {

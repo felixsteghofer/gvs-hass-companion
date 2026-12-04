@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- **Show on panel: Save stays available.** Removing a second entity, area or
+  exclusion no longer greys out *Save* and *Discard*. HA's buttons toggled
+  when handed an empty value; the KNX and doorbell editors had the same risk.
+
 ## 0.1.75 — 2026-12-04
 
 _Panel app 0.1.75._

@@ -227,17 +227,17 @@ class DahoamMappingWorkspace extends HTMLElement {
       const candidates=object.candidates.filter(candidate=>candidate.can_approve&&!candidate.approved);
       return candidates.length===1&&![...this.selected.values()].some(selected=>selected.uid===object.uid||selected.entity_id===candidates[0].entity_id);
     });
-    button.disabled=!available||this.saving||this.loading||!!this.error;
+    button.disabled=!!(!available||this.saving||this.loading||this.error);
     button.title="Select ready proposals from the objects matching the current search and filter.";
   }
   renderFooter() {
     const element=this.shadowRoot.getElementById("status");if(!element)return;
     element.textContent=this.error|| (this.saving?"Submitting mappings…":this.loading?"Refreshing evidence…":this.message||`${this.selected.size} mapping${this.selected.size===1?"":"s"} selected${this.revoked.size?` · ${this.revoked.size} approval removal${this.revoked.size===1?"":"s"}`:""}`);
     element.className=this.error?"error":"";
-    const button=this.shadowRoot.getElementById("submit");button.textContent=`Submit mappings (${this.selected.size+this.revoked.size})`;button.disabled=!this.dirty||this.saving||this.loading||!!this.error;
-    this.shadowRoot.getElementById("discard").disabled=!this.dirty||this.saving;
+    const button=this.shadowRoot.getElementById("submit");button.textContent=`Submit mappings (${this.selected.size+this.revoked.size})`;button.disabled=!!(!this.dirty||this.saving||this.loading||this.error);
+    this.shadowRoot.getElementById("discard").disabled=!!(!this.dirty||this.saving);
     this.updateReadyButton();
-    const refresh=this.shadowRoot.getElementById("refresh");if(refresh)refresh.disabled=this.saving||this.loading;
+    const refresh=this.shadowRoot.getElementById("refresh");if(refresh)refresh.disabled=!!(this.saving||this.loading);
     this.dispatchEvent(new CustomEvent("workspace-state-changed",{bubbles:true,composed:true}));
   }
 }

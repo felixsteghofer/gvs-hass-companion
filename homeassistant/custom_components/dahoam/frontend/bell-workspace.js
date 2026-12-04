@@ -61,8 +61,8 @@ class DahoamBellWorkspace extends HTMLElement {
     root.getElementById("trigger-setup").hidden=!blocked || this.refreshingTrigger;
     root.getElementById("trigger-disable").hidden=!blocked || this.refreshingTrigger || !draft.uid && !draft.enabled;
     for(const id of ["route","media-picker","upload","file","volume"]) root.getElementById(id).disabled=locked||blocked;
-    root.getElementById("enabled").disabled=locked||blocked&&!draft.enabled;
-    root.getElementById("save").disabled=locked||blocked&&(draft.enabled||!(this.dirty||draft.uid));
+    root.getElementById("enabled").disabled=!!(locked||blocked&&!draft.enabled);
+    root.getElementById("save").disabled=!!(locked||blocked&&(draft.enabled||!(this.dirty||draft.uid)));
   }
   changed() { this.dirty=true; this.error=""; this.message=""; this.renderStatus(); }
   discardDraft() {
