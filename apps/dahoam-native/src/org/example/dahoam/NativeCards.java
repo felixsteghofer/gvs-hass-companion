@@ -638,6 +638,22 @@ final class NativeCards {
         cameraDialog.show();
     }
 
+    /** A vacuum opened from Geräte or Favoriten gets the same robot card as the dashboard; Dreame's map camera is derived. */
+    void robotDetail(LinearLayout c, String entity, String platform) {
+        bind();
+        JSONObject spec=new JSONObject();
+        try {
+            if (platform.equals("dreame_vacuum")) {
+                String map="camera."+entity.substring(entity.indexOf('.')+1)+"_map";
+                spec.put("type", "custom:dahoam-dreame-card").put("map_entity", map).put("show_map", state(map)!=null);
+            }
+            else spec.put("type", "custom:dahoam-vacuum-card");
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+        robot(c, spec, entity, true);
+    }
+
     private void robot(LinearLayout c, JSONObject spec, String entity, boolean expanded) {
         RobotCard.build(activity, c, spec, entity, expanded, new RobotCard.Host() {
             public JSONObject state(String id) {

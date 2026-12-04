@@ -7,6 +7,12 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- **Vacuum from Favoriten or Geräte uses the robot card.** A vacuum opened
+  from a favorite or the device list showed the old Reinigen/Pause/Stopp
+  buttons when the home page had no robot card for it. It now gets the full
+  card (rooms, order and room settings, map, maintenance). For Dreame the map
+  camera is `camera.<robot>_map`.
+
 ## 0.1.78 — 2026-12-04
 
 _Panel app 0.1.78._

@@ -581,8 +581,8 @@ abstract class DeviceCardScreens extends HomeScreens {
                 :(card.optString("attribute").isEmpty()?StateLabels.display(String.valueOf(value)):String.valueOf(value));
         if (!a.optString("unit_of_measurement").isEmpty()) label+=" "+a.optString("unit_of_measurement");
         if (!card.optString("attribute").isEmpty()||domain.equals("climate")&&state==null
-                ||!Arrays.asList("sensor", "binary_sensor", "climate", "cover", "light", "scene", "button", "input_button", "media_player", "switch", "input_boolean")
-                .contains(domain)||!control&&domain.equals("media_player")||!control&&Arrays.asList("light", "scene", "switch", "input_boolean").contains(domain)) c.addView(text(this, label, 22, ha.ready?TEXT:MUTED));
+                ||!Arrays.asList("sensor", "binary_sensor", "climate", "cover", "light", "scene", "button", "input_button", "media_player", "switch", "input_boolean", "vacuum")
+                .contains(domain)||!control&&domain.equals("media_player")||!control&&Arrays.asList("light", "scene", "switch", "input_boolean", "vacuum").contains(domain)) c.addView(text(this, label, 22, ha.ready?TEXT:MUTED));
         if (ha.busy(entity)) {
             gap(c, 8);
             c.addView(text(this, "Warte auf gemeldeten Status …", 12, CYAN));
@@ -1407,12 +1407,8 @@ abstract class DeviceCardScreens extends HomeScreens {
                 }));
                 break;
             case "vacuum":
-                haButton(actions, entity, "Reinigen", "start");
-                haButton(actions, entity, "Pause", "pause");
-                haButton(actions, entity, "Stopp", "stop");
-                haButton(actions, entity, "Station", "return_to_base");
-                haButton(actions, entity, "Finden", "locate");
-                break;
+                nativeCards.robotDetail(c, entity, entityModel(entity).optString("platform"));
+                return;
             case "lawn_mower":
                 haButton(actions, entity, "Mähen", "start_mowing");
                 haButton(actions, entity, "Pause", "pause");
