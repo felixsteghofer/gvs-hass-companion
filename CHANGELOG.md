@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+## 0.1.75 — 2026-12-04
+
+_Panel app 0.1.75._
+
 - **Media player: icons instead of words.** *Sonos-Favoriten* gets a heart
   icon, and the mute button is now a speaker icon (crossed out in amber while
   muted). The *Quelle · Auswählen* button is gone; the current source still
