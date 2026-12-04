@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- **Dreame: drag rooms into order.** In *Bearbeiten*, drag a room by its handle
+  (⋮⋮) instead of tapping ↑/↓; the other rooms slide aside. Screen readers
+  still get "früher/später reinigen" actions.
+
 ## 0.1.77 — 2026-12-04
 
 _Panel app 0.1.77._

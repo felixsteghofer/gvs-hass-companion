@@ -469,6 +469,10 @@ final class Icons extends View {
                 line(10, 10, 10, 17);
                 line(14, 10, 14, 17);
                 break;
+            case "grip":
+                p.setStyle(Paint.Style.FILL);
+                for (int x=9;x<16;x+=6) for (int y=6;y<19;y+=6) circle(x, y, 1.6f);
+                break;
             case "locate":
                 circle(12, 12, 7);
                 circle(12, 12, 2.5f);

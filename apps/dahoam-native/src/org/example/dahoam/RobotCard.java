@@ -429,7 +429,7 @@ final class RobotCard {
         boolean sortable=canOrder(rooms), changed=!order.equals(current);
         JSONObject settings=roomSettings();
         LinearLayout head=row(c);
-        head.addView(text(c, settings==null?"Reihenfolge":sortable?"Reihenfolge · Raum antippen für Einstellungen":"Raum antippen für Einstellungen", 14, MUTED),
+        head.addView(text(c, settings==null?"Ziehen zum Sortieren":sortable?"Ziehen sortiert · Antippen öffnet Einstellungen":"Raum antippen für Einstellungen", 14, MUTED),
                 new LinearLayout.LayoutParams(0, -2, 1));
         head.addView(small("Fertig", ()->{
             EDITING.remove(key());
@@ -438,6 +438,8 @@ final class RobotCard {
         }));
         target.addView(head);
         gap(target, 6);
+        LinearLayout list=column(c);
+        target.addView(list);
         for (int i=0;i<order.size();i++) {
             int id=order.get(i), index=i;
             JSONObject room=byId.get(id);
@@ -463,22 +465,27 @@ final class RobotCard {
                 line.setOnClickListener(v->roomDialog(target, id, name, roomSetting));
             }
             if (sortable) {
-                line.addView(arrow("up", name+" früher reinigen", index>0, ()->{
-                    List<Integer> next=new ArrayList<>(order);
-                    Collections.swap(next, index, index-1);
-                    DRAFT.put(key(), next);
-                    refresh(target);
-                }));
-                line.addView(arrow("down", name+" später reinigen", index<order.size()-1, ()->{
-                    List<Integer> next=new ArrayList<>(order);
-                    Collections.swap(next, index, index+1);
-                    DRAFT.put(key(), next);
-                    refresh(target);
-                }));
+                FrameLayout grip=new FrameLayout(c);
+                grip.addView(Icons.view(c, "grip", MUTED, 24, false), new FrameLayout.LayoutParams(dp(c, 24), dp(c, 24), Gravity.CENTER));
+                grip.setContentDescription(name+" verschieben");
+                grip.setOnTouchListener(new Drag(target, list, line, order, index));
+                line.addView(grip, new LinearLayout.LayoutParams(dp(c, 56), dp(c, 56)));
+                line.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                    @Override public void onInitializeAccessibilityNodeInfo(View v, android.view.accessibility.AccessibilityNodeInfo info) {
+                        super.onInitializeAccessibilityNodeInfo(v, info);
+                        if (index>0) info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(R_UP, name+" früher reinigen"));
+                        if (index<order.size()-1) info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(R_DOWN, name+" später reinigen"));
+                    }
+                    @Override public boolean performAccessibilityAction(View v, int action, android.os.Bundle args) {
+                        if (action!=R_UP&&action!=R_DOWN) return super.performAccessibilityAction(v, action, args);
+                        move(target, order, index, index+(action==R_UP?-1:1));
+                        return true;
+                    }
+                });
             }
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1, -2);
             lp.bottomMargin=dp(c, 6);
-            target.addView(line, lp);
+            list.addView(line, lp);
         }
         if (settings==null) {
             gap(target, 2);
@@ -499,11 +506,73 @@ final class RobotCard {
         }
     }
 
-    private View arrow(String icon, String label, boolean enabled, Runnable action) {
-        FrameLayout b=iconButton(c, icon, CYAN, 24, label, action);
-        b.setEnabled(enabled);
-        b.setAlpha(enabled?1:.25f);
-        return b;
+    private static final int R_UP=0x7f0a0001, R_DOWN=0x7f0a0002;
+
+    private void move(LinearLayout target, List<Integer> order, int from, int to) {
+        if (to<0||to>=order.size()||to==from) return;
+        List<Integer> next=new ArrayList<>(order);
+        next.add(to, next.remove(from));
+        DRAFT.put(key(), next);
+        refresh(target);
+    }
+
+    /** Drags a room row by its handle; the other rows slide aside and the drop commits the draft order. */
+    private final class Drag implements View.OnTouchListener {
+        final LinearLayout target, list;
+        final View row;
+        final List<Integer> order;
+        final int from;
+        float start;
+        int to;
+
+        Drag(LinearLayout target, LinearLayout list, View row, List<Integer> order, int from) {
+            this.target=target;
+            this.list=list;
+            this.row=row;
+            this.order=order;
+            this.from=from;
+            to=from;
+        }
+
+        @Override public boolean onTouch(View v, MotionEvent e) {
+            int step=row.getHeight()+dp(c, 6), count=list.getChildCount();
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    v.getParent().requestDisallowInterceptTouchEvent(true);
+                    start=e.getRawY();
+                    to=from;
+                    row.setElevation(dp(c, 8));
+                    row.animate().scaleX(1.02f).scaleY(1.02f).setDuration(100);
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    float dy=e.getRawY()-start;
+                    dy=Math.max(-from*step, Math.min((count-1-from)*step, dy));
+                    row.setTranslationY(dy);
+                    int next=Math.max(0, Math.min(count-1, from+Math.round(dy/step)));
+                    if (next!=to) {
+                        to=next;
+                        for (int k=0;k<count;k++) {
+                            View other=list.getChildAt(k);
+                            if (other==row) continue;
+                            float shift=from<to&&k>from&&k<=to?-step:to<from&&k>=to&&k<from?step:0;
+                            other.animate().translationY(shift).setDuration(120);
+                        }
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    v.getParent().requestDisallowInterceptTouchEvent(false);
+                    if (to!=from&&e.getActionMasked()==MotionEvent.ACTION_UP) {
+                        move(target, order, from, to);
+                        return true;
+                    }
+                    for (int k=0;k<count;k++) list.getChildAt(k).animate().translationY(0).setDuration(120);
+                    row.setElevation(0);
+                    row.animate().scaleX(1).scaleY(1).setDuration(100);
+                    return true;
+            }
+            return false;
+        }
     }
 
     private void roomDialog(LinearLayout target, int id, String name, JSONObject room) {
