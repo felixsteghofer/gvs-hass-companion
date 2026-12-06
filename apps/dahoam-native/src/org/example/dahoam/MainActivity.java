@@ -603,7 +603,7 @@ public final class MainActivity extends SettingsScreens {
             sidebarSwipeConsumed=false;
             sidebarDownX=event.getX();
             sidebarDownY=event.getY();
-            sidebarSwipeEligible=!modal&&(sidebarVisible?sidebarDownX<dp(this, 244):sidebarDownX<=dp(this, 28));
+            sidebarSwipeEligible=!modal&&sidebarDownX<dp(this, sidebarDp());
         }
         if (event.getPointerCount()>1) sidebarSwipeEligible=false;
         if (action==MotionEvent.ACTION_MOVE&&sidebarSwipeEligible&&!sidebarSwipeConsumed) {
@@ -629,8 +629,24 @@ public final class MainActivity extends SettingsScreens {
     void setSidebarVisible(boolean visible) {
         sidebarVisible=visible;
         appearance.sidebar(visible);
-        if (sidebar!=null) sidebar.setVisibility(visible?View.VISIBLE:View.GONE);
-        if (menuButton!=null) menuButton.setContentDescription(visible?"Navigation ausblenden":"Navigation anzeigen");
+        applySidebarMode();
+        if (menuButton!=null) menuButton.setContentDescription(visible?"Navigation einklappen":"Navigation ausklappen");
+    }
+
+    /** Collapsed, the navigation stays as a narrow rail of its icons; labels, counts and the name come back on expand. */
+    private void applySidebarMode() {
+        if (sidebar==null) return;
+        boolean expanded=sidebarVisible;
+        int side=dp(this, expanded?18:10);
+        sidebar.setPadding(side, dp(this, 16), side, dp(this, 12));
+        sidebar.getLayoutParams().width=dp(this, sidebarDp());
+        if (sidebarBrand!=null) sidebarBrand.setVisibility(expanded?View.VISIBLE:View.GONE);
+        for (LinearLayout item:navigationItems.values()) {
+            item.setGravity(expanded?android.view.Gravity.CENTER_VERTICAL:android.view.Gravity.CENTER);
+            item.setPadding(expanded?dp(this, 14):0, 0, expanded?dp(this, 12):0, 0);
+            for (int i=1;i<item.getChildCount();i++) item.getChildAt(i).setVisibility(expanded?View.VISIBLE:View.GONE);
+        }
+        sidebar.requestLayout();
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
@@ -1020,14 +1036,18 @@ public final class MainActivity extends SettingsScreens {
         sidebar=column(this);
         sidebar.setPadding(dp(this, 18), dp(this, 16), dp(this, 18), dp(this, 12));
         sidebar.setBackgroundColor(PANEL);
-        root.addView(sidebar, new LinearLayout.LayoutParams(dp(this, 244), -1));
+        root.addView(sidebar, new LinearLayout.LayoutParams(dp(this, SIDEBAR_DP), -1));
         TextView brand=text(this, Brand.NAME.replace(" Companion", "\nCompanion"), 22, TEXT);
         brand.setContentDescription(Brand.NAME);
         // At larger control sizes the screen is too short for the name and all entries; the entries win.
         float heightDp=getResources().getDisplayMetrics().heightPixels/getResources().getDisplayMetrics().density;
+        sidebarBrand=null;
         if (heightDp>=560) {
-            sidebar.addView(brand);
-            gap(sidebar, 20);
+            LinearLayout brandBlock=column(this);
+            brandBlock.addView(brand);
+            gap(brandBlock, 20);
+            sidebar.addView(brandBlock);
+            sidebarBrand=brandBlock;
         }
         nav("⌂  Zuhause", "home");
         nav("☷  Geräte", "devices");
@@ -1043,7 +1063,7 @@ public final class MainActivity extends SettingsScreens {
         body.setPadding(dp(this, 26), dp(this, 22), dp(this, 26), dp(this, 16));
         root.addView(body, new LinearLayout.LayoutParams(0, -1, 1));
         LinearLayout header=row(this);
-        menuButton=headerButton(this, "menu", sidebarVisible?"Navigation ausblenden":"Navigation anzeigen",
+        menuButton=headerButton(this, "menu", sidebarVisible?"Navigation einklappen":"Navigation ausklappen",
                 ()->setSidebarVisible(!sidebarVisible));
         LinearLayout.LayoutParams menuSize=new LinearLayout.LayoutParams(dp(this, 56), dp(this, 56));
         menuSize.rightMargin=dp(this, 12);
@@ -1083,7 +1103,7 @@ public final class MainActivity extends SettingsScreens {
         content=column(this);
         scrollView.addView(content);
         body.addView(scrollView, new LinearLayout.LayoutParams(-1, 0, 1));
-        sidebar.setVisibility(sidebarVisible?View.VISIBLE:View.GONE);
+        applySidebarMode();
         setContentView(displayController==null?root:displayController.wrap(root));
     }
 
@@ -1100,6 +1120,7 @@ public final class MainActivity extends SettingsScreens {
             shoppingCount.setGravity(android.view.Gravity.END);
             item.addView(shoppingCount, new LinearLayout.LayoutParams(0, -2, 1));
         }
+        shoppingCount.setVisibility(sidebarVisible?View.VISIBLE:View.GONE);
         int open=ShoppingScreen.openCount(ha);
         shoppingCount.setText(open>0?String.valueOf(open):"");
     }

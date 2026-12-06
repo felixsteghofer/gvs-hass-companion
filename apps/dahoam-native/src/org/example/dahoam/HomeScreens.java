@@ -64,7 +64,7 @@ abstract class HomeScreens extends DashboardState {
         layout.addView(floors, new LinearLayout.LayoutParams(0, -2, 1));
         // Floors side by side only while each still fits two readable room tiles; at larger scales they stack.
         float floorsWidth=getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density
-                -(sidebarVisible?244:0)-52-278;
+                -sidebarDp()-52-278;
         int floorsPerRow=floorsWidth>=2*(2*170+18)?2:1, roomColumns=floorsPerRow==2?2:Math.max(2, Math.min(4, (int) (floorsWidth/170)));
         boolean statsReady=homeStatsConfig!=null;
         homeHiddenRooms=hiddenRoomSignature();
@@ -782,7 +782,7 @@ abstract class HomeScreens extends DashboardState {
 
             if (horizontal) {
                 float available=getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics()
-                        .density-(sidebarVisible?244:0)-52;
+                        .density-sidebarDp()-52;
                 int height=Math.max(dp(this, 200), (Math.max(scrollView.getHeight(), dp(this, 424))-dp(this, 24))/2);
                 LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(dp(this, (available-columns*16)/columns), height);
                 if (tile instanceof ClockCard) {

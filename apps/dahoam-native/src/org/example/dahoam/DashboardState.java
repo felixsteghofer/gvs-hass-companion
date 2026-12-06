@@ -110,6 +110,16 @@ abstract class DashboardState extends Activity implements Knx.Listener, Ha.Liste
 
     float sidebarDownX, sidebarDownY;
 
+    /** Expanded navigation width and the icon rail it collapses to, in dp. */
+    static final int SIDEBAR_DP=244, SIDEBAR_RAIL_DP=76;
+
+    View sidebarBrand;
+
+    /** Width the navigation currently takes from the content, in dp. */
+    int sidebarDp() {
+        return sidebarVisible?SIDEBAR_DP:SIDEBAR_RAIL_DP;
+    }
+
     View menuButton;
 
     final Map<String, TextView> homeRoomLabels=new HashMap<>(), homeSummaryLabels=new HashMap<>(), homeRoomActivity=new HashMap<>();

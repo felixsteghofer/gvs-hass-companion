@@ -71,7 +71,7 @@ abstract class DeviceCardScreens extends HomeScreens {
     }
 
     int deviceColumns() {
-        float available=getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density-(sidebarVisible?244:0)-52;
+        float available=getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density-sidebarDp()-52;
         return available>=1040?4:3;
     }
 
@@ -285,7 +285,7 @@ abstract class DeviceCardScreens extends HomeScreens {
         scroll.setContentDescription("Szenen, seitlich wischen");
         LinearLayout line=row(this);
         scroll.addView(line, new FrameLayout.LayoutParams(-2, -2));
-        float available=getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density-(sidebarVisible?244:0)-52;
+        float available=getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density-sidebarDp()-52;
         int width=dp(this, scenes.size()>4?(available-30)/4.35f:(available-30)/4);
         for (int i=0;i<scenes.size();i++) {
             JSONObject card=scenes.get(i);

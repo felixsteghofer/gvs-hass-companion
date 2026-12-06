@@ -88,7 +88,7 @@ abstract class SettingsScreens extends HardwareScreens {
         navigation.setOnCheckedChangeListener((button, checked)->setSidebarVisible(checked));
         panel.addView(navigation);
         panel.addView(text(this,
-                "Vom linken Rand nach rechts wischen zum Öffnen. In der Navigation nach links wischen zum Schließen. Der Menüknopf funktioniert ebenfalls.",
+                "Ausgeblendet bleibt eine schmale Symbolleiste. Darauf nach rechts wischen zum Ausklappen, in der Navigation nach links wischen zum Einklappen. Der Menüknopf funktioniert ebenfalls.",
                 16, MUTED));
         appendPanel(panel);
     }

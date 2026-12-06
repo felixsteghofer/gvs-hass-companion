@@ -7,6 +7,12 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- **Hidden navigation leaves an icon rail.** Swiping the sidebar away or
+  using the menu button no longer hides the navigation completely. A narrow
+  bar with just the icons stays at the left edge, and tapping an icon opens
+  that page. Swipe right on the bar or use the menu button to bring the labels
+  back.
+
 ## 0.1.79 — 2026-12-04
 
 _Panel app 0.1.79._
