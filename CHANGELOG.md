@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+## 0.1.82 — 2026-12-14
+
+_Panel app 0.1.82._
+
 - Both screensaver layouts show current outdoor conditions and temperature
   above tomorrow’s weather and temperature range.
 
