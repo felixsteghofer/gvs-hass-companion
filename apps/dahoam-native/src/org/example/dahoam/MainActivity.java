@@ -329,6 +329,21 @@ public final class MainActivity extends SettingsScreens {
             public DisplayPrefs displayPrefs() {
                 return new DisplayPrefs(config.data.optJSONObject("display"));
             }
+            public boolean occupied() {
+                return knx.occupied();
+            }
+            private java.time.LocalDateTime panelTime() {
+                return knx.clock.time(System.currentTimeMillis(), SystemClock.elapsedRealtime(), knx.live(),
+                        !PanelCards.clock(config).optString("source", "auto").equals("panel"));
+            }
+            public float ambientBrightness() {
+                LightingPrefs prefs=lightingPrefs();
+                int hour=panelTime().getHour();
+                return prefs.night&&prefs.inNight(hour)?.05f:hour>=18?.15f:.35f;
+            }
+            public View ambientView() {
+                return new AmbientView(MainActivity.this, ha, this::panelTime);
+            }
             public boolean mayBlank() {
                 return !modal&&hasWindowFocus()&&!keyboardShown();
             }
@@ -468,6 +483,14 @@ public final class MainActivity extends SettingsScreens {
         if ("sip".equals(i.getStringExtra("setup_page"))) {
             page="settings";
             settingsTab="sip";
+        }
+        // Deliver a mock sensor edge after idle without a second intent pausing the activity.
+        if (isEmulator()&&knx.mock&&knx.interactionTest&&i.hasExtra("simulate_presence_after_ms")) {
+            int delay=i.getIntExtra("simulate_presence_after_ms", 0);
+            boolean occupied=i.getBooleanExtra("occupied", false);
+            if (delay>0&&delay<=120000) handler.postDelayed(()->{
+                if (knx.interactionTest&&rotaryResumed) knx.mockPresence(occupied);
+            }, delay);
         }
         if (isEmulator()&&i.hasExtra("simulate_knx_feedback")) {
             knx.mockFeedback(i.getStringExtra("simulate_knx_feedback"), i.getIntExtra("feedback_frame", 1),
@@ -748,6 +771,7 @@ public final class MainActivity extends SettingsScreens {
     /** KNX telegrams for objects the page does not show must not rebuild it: a rebuild re-lays out every tile. */
     @Override public void knxChanged() {
         Set<String> changes=knx.takeChanges();
+        if (displayController!=null&&(changes==null||changes.contains(KnxProximity.UID))) displayController.presenceChanged();
         if (changes!=null&&!displaysAllKnx&&Collections.disjoint(changes, displayedKnx)) return;
         changed();
     }

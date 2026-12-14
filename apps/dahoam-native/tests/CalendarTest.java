@@ -20,6 +20,16 @@ final class CalendarTest {
                         .put(event("cccccccccccccccccccccccccccccccc", "Unknown source", "2026-11-24", "2026-11-25", true))
                         .put(event(A, "Broken", "nope", "2026-11-25", false)));
         CalendarModel m=CalendarModel.parse(result);
+        LocalDateTime morning=LocalDateTime.parse("2026-11-24T09:12");
+        List<CalendarModel.Event> agenda=AmbientAgenda.select(m, morning);
+        ModelTest.check(agenda.size()==3&&agenda.get(0).title.equals("Zahnarzt")
+                &&AmbientAgenda.label(agenda.get(0), morning, true).equals("09:30 · in 18 Min."), "Upcoming timed event first");
+        ModelTest.check(AmbientAgenda.label(agenda.get(0), morning.plusMinutes(20), true).equals("Bis 10:00"), "Running event");
+        ModelTest.check(AmbientAgenda.select(m, morning.plusHours(1)).get(0).title.equals("Nachtschicht"), "Drop finished events");
+        ModelTest.check(AmbientAgenda.select(m, morning.plusDays(3)).isEmpty(), "Exclusive all-day end");
+        ModelTest.check(AmbientAgenda.select(m, morning.plusHours(16)).get(0).title.equals("Nachtschicht"), "Overnight appointment");
+        ModelTest.check(AmbientAgenda.label(agenda.get(2), morning, false).equals("Heute"), "Compact all-day label");
+        ModelTest.check(AmbientAgenda.label(agenda.get(0), morning.minusDays(1), true).equals("Morgen 09:30"), "Tomorrow");
         ModelTest.check(m.zone.getId().equals("Europe/Berlin")&&m.today.equals(LocalDate.of(2026, 11, 24)), "Calendar zone and today from HA");
         ModelTest.check(m.events.size()==3, "Unknown sources and invalid times are dropped");
         LocalDate day=LocalDate.of(2026, 11, 24);

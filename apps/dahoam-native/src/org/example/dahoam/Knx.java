@@ -22,6 +22,7 @@ final class Knx {
         default void resetFeedback() {}
     }
 
+    private final KnxProximity proximity=new KnxProximity();
     final ClockModel clock=new ClockModel();
     private volatile java.util.function.BooleanSupplier automaticClock=()->true;
     void clockPolicy(java.util.function.BooleanSupplier policy) {
@@ -275,6 +276,7 @@ final class Knx {
     }
 
     synchronized void disconnect() {
+        proximity.reset();
         clock.reset();
         relative.cancel();
         feedbackReady=false;
@@ -350,7 +352,10 @@ final class Knx {
             if (f.command.equals("init")) {
                 update=true;
                 String c=f.values.get("config");
-                if ("0".equals(c)) clock.reset();
+                if ("0".equals(c)) {
+                    clock.reset();
+                    proximity.reset();
+                }
                 if ("0".equals(c)||"1".equals(c)) {
                     clock.clear();
                     feedbackReady=false;
@@ -395,6 +400,7 @@ final class Knx {
             }
             if (f.command.equals("octrl")) {
                 clock.receive(f.values, lastRx);
+                if (proximity.receive(f)) valueUids.add(KnxProximity.UID);
                 String uid=f.values.get("uid");
                 if (uid!=null&&!uid.equals("0.1")&&objects.has(uid)) {
                     valueUids.add(uid);
@@ -498,6 +504,16 @@ final class Knx {
         changed();
     }
 
+    boolean occupied() {
+        return proximity.occupied(live());
+    }
+
+    synchronized void mockPresence(boolean occupied) {
+        if (!mock||!mockOnline) return;
+        Protocol.Frame frame=new Protocol.Frame(1, "octrl", "uid=0.1,ofun=0,a08="+(occupied?"1":"0"));
+        if (proximity.receive(frame)) changed(Collections.singleton(KnxProximity.UID));
+    }
+
     synchronized void mockFeedback(String uid, int frame, String value, boolean initialSync) {
         if (!mock||!mockOnline||!objects.has(uid)||!(value.equals("0")||value.equals("1"))) return;
         listener.feedback(uid, frame, value, initialSync);
@@ -505,6 +521,7 @@ final class Knx {
 
     void mockOffline(boolean offline) {
         if (mock) {
+            if (offline) proximity.reset();
             mockOnline=!offline;
             changed();
         }

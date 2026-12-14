@@ -7,6 +7,9 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- Optional presence screensaver shows a dimmed clock and the panel calendar
+  while the dedicated KNX proximity input is on. Enable it in Display settings or HA.
+
 ## 0.1.80 — 2026-12-06
 
 _Panel app 0.1.80._

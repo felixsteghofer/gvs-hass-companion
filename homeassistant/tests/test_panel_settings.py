@@ -15,7 +15,7 @@ from custom_components.dahoam.select import SettingSelect
 from custom_components.dahoam.switch import SettingSwitch
 from test_runtime import Connection
 
-REPORT = {"display.timeout_seconds": 0, "display.wake_on_approach": True, "display.sensitivity": "normal",
+REPORT = {"display.screensaver": False, "display.timeout_seconds": 0, "display.wake_on_approach": True, "display.sensitivity": "normal",
           "appearance.dark_mode": False, "appearance.ui_scale": 125, "rotary.reverse": False, "rotary.counts_per_step": 1, "rotary.step_multiplier": 1,
           "lighting.indicators": False, "lighting.ambient": False, "lighting.follow_state": True, "lighting.night": True,
           "lighting.brightness": 20, "lighting.night_brightness": 5, "lighting.standby_brightness": 2,

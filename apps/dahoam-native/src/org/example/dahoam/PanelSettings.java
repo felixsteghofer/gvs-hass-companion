@@ -30,6 +30,7 @@ final class PanelSettings {
     }
 
     static final List<Key> KEYS=Arrays.asList(
+            new Key("display.screensaver", "display", "screensaver", "bool", false),
             new Key("display.timeout_seconds", "display", "timeout_seconds", "int", 0),
             new Key("display.wake_on_approach", "display", "wake_on_approach", "bool", true),
             new Key("display.sensitivity", "display", "sensitivity", "string", "normal"),

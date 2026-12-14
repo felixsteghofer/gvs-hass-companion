@@ -601,6 +601,40 @@ no automatic retries or optimistic physical-state claims.
 
 ## Display blanking and approach settings
 
+### Presence screensaver
+
+Enable **Bildschirmschoner** under **Einstellungen → Display & Aufwecken** or
+use the per-panel **Presence screensaver** switch in HA. It defaults to off.
+With it enabled, the existing idle timeout applies (30 seconds if set to zero).
+Manual blanking still goes directly dark.
+
+The idle display follows the dedicated **Proximity input** (ETS object 3041,
+DPT 1.001). Assign the detector's group address in ETS. The app reads the
+module's system feedback (`octrl`, `uid=0.1,ofun=0,a08=1` for ON, `a08=0`
+for OFF). There is no app-side address or slot selection, bus write or
+additional hold time. The module does not identify which linked group sent
+the value, so check all links on this input if other sources can change it.
+After a disconnect or module reset the display waits for fresh ON feedback.
+Only live ON feedback shows the agenda. Automatic blanking keeps Android
+awake to receive KNX updates and uses the existing
+backlight helper when available, otherwise a black overlay. A confirmed
+approach (if enabled) or the first touch returns to the previous panel view.
+
+The clock uses HA calendar local time with calendar data and the panel clock
+otherwise. Brightness is 35% by day, 15% from 18:00 and 5% during the enabled
+LED night schedule. The screen shows up to three event titles from the panel's
+configured calendars, including private titles if provided by HA. Only enable
+this in a room where those titles can be shared. The seven-day agenda refreshes
+every five minutes while visible. Its in-memory cache is dropped on dismissal
+or loss of the active calendar profile.
+
+On the AVD, enable **Präsenz simulieren (AVD)** in the same settings to simulate
+occupancy for the current process. The approach simulation also works while
+the screensaver is enabled. Keep HA live and use interaction test mode for UI
+validation. These simulations do not verify physical sensor or backlight behavior.
+
+### Idle timeout and wake
+
 The display tab controls an app-owned idle timer (off by default), with 15/30
 seconds and 1/2/5/10 minute presets. Settings survive sync, restart and config
 export/import. A stable proximity reading can wake the current view; touch/key

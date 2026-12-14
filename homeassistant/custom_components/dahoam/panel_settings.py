@@ -30,6 +30,7 @@ UI_SCALES = {100: "100 %", 115: "115 %", 125: "125 % (default)", 140: "140 %"}
 # key: (platform, name, icon, spec). spec: switch -> None; number -> (min, max, step, unit);
 # select -> {value: label}.
 SETTINGS = {
+    "display.screensaver": ("switch", "Presence screensaver", "mdi:calendar-clock", None),
     "display.timeout_seconds": ("select", "Screen timeout", "mdi:timer-outline", TIMEOUTS),
     "display.wake_on_approach": ("switch", "Wake on approach", "mdi:motion-sensor", None),
     "display.sensitivity": ("select", "Approach sensitivity", "mdi:signal-distance-variant", SENSITIVITY),

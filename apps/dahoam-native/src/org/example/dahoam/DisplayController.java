@@ -12,6 +12,9 @@ import android.widget.FrameLayout;
 final class DisplayController implements SensorEventListener {
     interface Host {
         DisplayPrefs displayPrefs();
+        boolean occupied();
+        float ambientBrightness();
+        View ambientView();
         boolean mayBlank();
         boolean keepButtonInput();
         void displayAwoke();
@@ -22,7 +25,10 @@ final class DisplayController implements SensorEventListener {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final SensorManager manager;
     private final Sensor sensor;
-    private View overlay, underlay;
+    private FrameLayout overlay;
+    private View underlay;
+    private boolean automaticIdle, ambient;
+    private final Runnable idleCheck=this::updateIdle;
     private boolean resumed, blank, near, confirmedNear, listening, wakeTouch, wakeKey;
     private long lastActivity;
     private float previousBrightness=-1;
@@ -98,7 +104,7 @@ final class DisplayController implements SensorEventListener {
         underlay=content;
         FrameLayout frame=new FrameLayout(activity);
         frame.addView(content, new FrameLayout.LayoutParams(-1, -1));
-        overlay=new View(activity);
+        overlay=new FrameLayout(activity);
         overlay.setBackgroundColor(Color.BLACK);
         overlay.setContentDescription("Bildschirm abgedunkelt · Berühren zum Aufwecken");
         overlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
@@ -106,6 +112,7 @@ final class DisplayController implements SensorEventListener {
         overlay.setClickable(true);
         frame.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
         overlay.setVisibility(blank&&!helperBlank?View.VISIBLE:View.GONE);
+        if (ambient) showAgenda();
         content.setImportantForAccessibility(blank?View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS:previousAccessibility);
         return frame;
     }
@@ -165,8 +172,8 @@ final class DisplayController implements SensorEventListener {
 
     private void schedule() {
         handler.removeCallbacks(timeout);
-        if (resumed&&!blank&&host.displayPrefs().timeoutSeconds>0) {
-            long remaining=host.displayPrefs().timeoutSeconds*1000L-(SystemClock.elapsedRealtime()-lastActivity);
+        if (resumed&&!blank&&host.displayPrefs().idleSeconds()>0) {
+            long remaining=host.displayPrefs().idleSeconds()*1000L-(SystemClock.elapsedRealtime()-lastActivity);
             handler.postDelayed(timeout, Math.max(1, remaining));
         }
     }
@@ -182,15 +189,28 @@ final class DisplayController implements SensorEventListener {
             activity();
             return;
         }
-        blankNow();
+        enterIdle(prefs.screensaver);
     }
 
     void blankNow() {
+        enterIdle(false);
+    }
+
+    private void enterIdle(boolean automatic) {
         if (blank||!resumed||!host.mayBlank()) return;
         handler.removeCallbacks(timeout);
         blank=true;
         previousBrightness=activity.getWindow().getAttributes().screenBrightness;
         if (underlay!=null) underlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        automaticIdle=automatic;
+        if (automaticIdle) {
+            handler.postDelayed(idleCheck, 15000);
+            if (host.occupied()) {
+                ambient=true;
+                showAgenda();
+                return;
+            }
+        }
         // Leave both brightness and the last rendered dashboard frame untouched for hardware blanking.
         if (helperAvailable&&backlight.off()) {
             helperBlank=true;
@@ -206,7 +226,7 @@ final class DisplayController implements SensorEventListener {
             overlay.setVisibility(View.VISIBLE);
             overlay.requestFocus();
         }
-        if (!host.keepButtonInput()&&host.displayPrefs().approach&&DisplaySleepService.available(activity)) {
+        if (!automaticIdle&&!host.keepButtonInput()&&host.displayPrefs().approach&&DisplaySleepService.available(activity)) {
             try {
                 DisplaySleepService.request(activity, host.displayPrefs().nearDelayMs(), hardwareAllowed()?hardwareDeadline:0);
                 unregister();
@@ -219,6 +239,42 @@ final class DisplayController implements SensorEventListener {
         if (near&&host.displayPrefs().approach) confirmNear();
     }
 
+    private void showAgenda() {
+        if (overlay==null) return;
+        overlay.setVisibility(View.VISIBLE);
+        overlay.setContentDescription("Uhr und Kalender · Berühren zum Aufwecken");
+        overlay.addView(host.ambientView(), new FrameLayout.LayoutParams(-1,-1));
+        overlay.requestFocus();
+        dimAgenda();
+    }
+
+    private void dimAgenda() {
+        WindowManager.LayoutParams params=activity.getWindow().getAttributes();
+        float brightness=host.ambientBrightness();
+        if (params.screenBrightness!=brightness) {
+            params.screenBrightness=brightness;
+            activity.getWindow().setAttributes(params);
+        }
+    }
+
+    void presenceChanged() {
+        if (automaticIdle&&host.occupied()!=ambient) updateIdle();
+    }
+
+    private void updateIdle() {
+        if (!automaticIdle||!resumed) return;
+        if (host.occupied()!=ambient) {
+            // Release the previous backlight lease and restore window attributes before switching.
+            restore(false);
+            if (host.mayBlank()) enterIdle(host.displayPrefs().screensaver);
+            else host.displayAwoke();
+            return;
+        }
+        if (ambient) dimAgenda();
+        handler.removeCallbacks(idleCheck);
+        handler.postDelayed(idleCheck, 15000);
+    }
+
     private void confirmNear() {
         handler.removeCallbacks(nearConfirmed);
         handler.postDelayed(nearConfirmed, host.displayPrefs().nearDelayMs());
@@ -227,7 +283,7 @@ final class DisplayController implements SensorEventListener {
     void simulateApproach() {
         if (!(Build.HARDWARE.equals("ranchu")||Build.HARDWARE.equals("goldfish"))) return;
         handler.postDelayed(()->{
-            if (resumed&&host.mayBlank()) blankNow();
+            if (resumed&&host.mayBlank()) enterIdle(host.displayPrefs().screensaver);
         }, 500);
         handler.postDelayed(()->{
             if (resumed&&blank) proximity(0, 1);
@@ -249,6 +305,13 @@ final class DisplayController implements SensorEventListener {
     }
 
     private void restore(boolean notify) {
+        handler.removeCallbacks(idleCheck);
+        automaticIdle=false;
+        ambient=false;
+        if (overlay!=null) {
+            overlay.removeAllViews();
+            overlay.setContentDescription("Bildschirm abgedunkelt · Berühren zum Aufwecken");
+        }
         handler.removeCallbacks(helperHeartbeat);
         boolean hardware=helperBlank;
         helperBlank=false;

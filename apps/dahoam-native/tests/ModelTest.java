@@ -8,6 +8,7 @@ public final class ModelTest {
 
     public static void main(String[] args) throws Exception {
         check(Protocol.frame(1, "octrl", "uid=0.1,ofun=0,c02=0").equals("#1;octrl;uid=0.1,ofun=0,c02=0;46*"), "CRC vector");
+        KnxProximityTest.run();
         DashboardLocationTest.run();
         Config c=Config.empty();
         JSONArray floors=new JSONArray().put(new JSONObject().put("floor_id", "ground").put("name", "Ground"));
@@ -62,6 +63,9 @@ public final class ModelTest {
         check(KnxSlots.visible(unnamed, binding, true, false), "Explicit HA mapping remains visible");
         binding.put("name", "Local alias");
         check(KnxSlots.visible(unnamed, binding, false, false), "Local alias remains visible");
+        DisplayPrefs saver=new DisplayPrefs(new JSONObject().put("screensaver", true));
+        ModelTest.check(!saver.expired(29999,0)&&saver.expired(30000,0)&&new DisplayPrefs(saver.json()).screensaver,
+                "Opt-in saver defaults to 30 seconds and round trips");
         DisplayPrefs defaults=new DisplayPrefs(null);
         check(defaults.timeoutSeconds==0&&defaults.approach, "Display blanking defaults to opt-in");
         DisplayPrefs quick=new DisplayPrefs(new JSONObject().put("timeout_seconds", 15).put("sensitivity", "high"));

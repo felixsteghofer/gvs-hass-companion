@@ -555,19 +555,33 @@ abstract class SettingsScreens extends HardwareScreens {
         DisplayPrefs prefs=new DisplayPrefs(config.data.optJSONObject("display"));
         LinearLayout intro=card(this);
         LinearLayout title=heading("desk", "Abdunkeln & Aufwecken", "", BLUE);
-        title.addView(pill(prefs.timeoutSeconds==0?"Automatik aus":"Nach "+prefs.timeoutSeconds+" s", prefs.timeoutSeconds==0?MUTED:GREEN));
+        title.addView(pill(prefs.idleSeconds()==0?"Automatik aus":"Nach "+prefs.idleSeconds()+" s", prefs.idleSeconds()==0?MUTED:GREEN));
         intro.addView(title);
         gap(intro, 14);
         intro.addView(text(this,
                 (displayController.helperReady()?"Annäherung oder Berühren weckt das Display.":"Bei ausgeschaltetem Bildschirm weckt Annäherung das Panel. Die Schwarzblende lässt sich auch durch Berühren schließen."),
                 13, MUTED));
+        CheckBox saver=new CheckBox(this);
+        saver.setTextSize(19);
+        saver.setMinHeight(dp(this, 56));
+        saver.setText("Bildschirmschoner · Uhr & Kalender bei Präsenz (KNX-Näherungseingang)");
+        saver.setChecked(prefs.screensaver);
+        saver.setOnCheckedChangeListener((b, on)->{
+            try {
+                saveDisplay(new DisplayPrefs(prefs.json().put("screensaver", on)));
+            } catch (JSONException invalid) {
+                message("Ungültige Display-Einstellung");
+            }
+        });
+        intro.addView(saver);
+        intro.addView(text(this, "Zeigt Termintitel der Panel-Kalender. Ohne Präsenz bleibt das Display nach Ablauf dunkel.", 13, MUTED));
         appendPanel(intro);
         LinearLayout panels=row(this);
         LinearLayout timer=card(this);
         timer.addView(heading("sun", "Inaktivität", "Wann soll das Display dunkel werden?", AMBER));
         gap(timer, 18);
         List<Integer> seconds=Arrays.asList(0, 15, 30, 60, 120, 300, 600);
-        List<String> labels=new ArrayList<>(Arrays.asList("Nie / manuell", "15 Sekunden", "30 Sekunden", "1 Minute", "2 Minuten",
+        List<String> labels=new ArrayList<>(Arrays.asList(prefs.screensaver?"Standard (30 Sekunden)":"Nie / manuell", "15 Sekunden", "30 Sekunden", "1 Minute", "2 Minuten",
                 "5 Minuten", "10 Minuten"));
         int selected=seconds.indexOf(prefs.timeoutSeconds);
         if (selected<0) {
@@ -593,6 +607,15 @@ abstract class SettingsScreens extends HardwareScreens {
         });
         gap(timer, 18);
         timer.addView(primary(this, "Jetzt abdunkeln", ()->displayController.blankNow()));
+        if (isEmulator()&&knx.mock&&prefs.screensaver) {
+            CheckBox occupied=new CheckBox(this);
+            occupied.setText("Präsenz simulieren (AVD)");
+            occupied.setTextSize(17);
+            occupied.setMinHeight(dp(this, 56));
+            occupied.setChecked(knx.occupied());
+            occupied.setOnCheckedChangeListener((b,on)->knx.mockPresence(on));
+            timer.addView(occupied);
+        }
         addCard(panels, timer);
         LinearLayout approach=card(this);
         approach.addView(heading("sensor", "Annäherung", displayController.sensorStatus(), GREEN));
@@ -660,8 +683,9 @@ abstract class SettingsScreens extends HardwareScreens {
 
     private void updateDisplay(int seconds, boolean approach, String sensitivity) {
         try {
-            saveDisplay(new DisplayPrefs(new JSONObject().put("timeout_seconds", seconds).put("wake_on_approach", approach)
-                    .put("sensitivity", sensitivity)));
+            JSONObject current=new DisplayPrefs(config.data.optJSONObject("display")).json();
+            saveDisplay(new DisplayPrefs(current.put("timeout_seconds", seconds)
+                    .put("wake_on_approach", approach).put("sensitivity", sensitivity)));
         } catch (Exception e) {
             message("Ungültige Display-Einstellung");
         }
