@@ -280,6 +280,9 @@ final class Ha {
         }
     }
 
+    // Shared between idle sessions, scoped to this HA connection.
+    final AmbientForecast ambientForecast=new AmbientForecast();
+
     /** Calendar sources of the current profile (id, name, colour, default); empty without a profile. */
     JSONArray calendars() {
         CompanionProfile p=companion;
@@ -1421,7 +1424,8 @@ final class Ha {
             ui.post(()->callback.complete(null, mock?"In dieser Simulation nicht verfügbar":"Home Assistant nicht verbunden"));
             return;
         }
-        if (path==null||path.contains("..")||path.startsWith("//")||!(path.startsWith("/api/history/period/")||path.startsWith("/api/calendars/")||path.startsWith("/api/camera_proxy/")||path.startsWith("/api/image_proxy/")||path.startsWith("/api/image/serve/")||path.startsWith("/api/media_player_proxy/")||path.startsWith("/api/navimower/")||path.startsWith("/local/"))) {
+        if (path==null||path.contains("..")||path.startsWith("//")||!(body==null&&AmbientForecast.STATE_PATH.equals(path)
+                ||path.startsWith("/api/history/period/")||path.startsWith("/api/calendars/")||path.startsWith("/api/camera_proxy/")||path.startsWith("/api/image_proxy/")||path.startsWith("/api/image/serve/")||path.startsWith("/api/media_player_proxy/")||path.startsWith("/api/navimower/")||path.startsWith("/local/"))) {
             ui.post(()->callback.complete(null, "Datenquelle nicht freigegeben"));
             return;
         }

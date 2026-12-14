@@ -21,7 +21,14 @@ final class CalendarTest {
                         .put(event(A, "Broken", "nope", "2026-11-25", false)));
         CalendarModel m=CalendarModel.parse(result);
         LocalDateTime morning=LocalDateTime.parse("2026-11-24T09:12");
-        List<CalendarModel.Event> agenda=AmbientAgenda.select(m, morning);
+        AmbientFrame clockOnly=new AmbientFrame(morning,null,false);
+        ModelTest.check(clockOnly.events.isEmpty()&&clockOnly.calendarStatus.isEmpty(), "Clock without calendars");
+        ModelTest.check(new AmbientFrame(morning,null,true).calendarStatus.equals("Kalender nicht verfügbar"), "Calendar offline");
+        AmbientFrame quiet=new AmbientFrame(morning.plusDays(3),m,false);
+        ModelTest.check(quiet.events.isEmpty()&&quiet.calendarStatus.contains("Keine Termine"), "Quiet day");
+        AmbientFrame partial=new AmbientFrame(morning,m,true);
+        ModelTest.check(partial.calendarStatus.contains("unvollständig")&&partial.now.equals(morning), "Partial calendar status");
+        List<CalendarModel.Event> agenda=partial.events;
         ModelTest.check(agenda.size()==3&&agenda.get(0).title.equals("Zahnarzt")
                 &&AmbientAgenda.label(agenda.get(0), morning, true).equals("09:30 · in 18 Min."), "Upcoming timed event first");
         ModelTest.check(AmbientAgenda.label(agenda.get(0), morning.plusMinutes(20), true).equals("Bis 10:00"), "Running event");

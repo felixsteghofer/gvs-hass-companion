@@ -628,10 +628,29 @@ this in a room where those titles can be shared. The seven-day agenda refreshes
 every five minutes while visible. Its in-memory cache is dropped on dismissal
 or loss of the active calendar profile.
 
+Both layouts show current outdoor conditions and temperature above tomorrow's
+condition and low/high beneath the clock. Both use `weather.dach_knx_forecast`
+with the panel account's existing HA permissions. The app uses the current
+state from the profile stream when present, otherwise reads only that entity
+once a minute while visible. The daily forecast matches tomorrow's date in
+HA's time zone. It refreshes every 15 minutes while visible and retries
+failures after a minute. A cached forecast is valid for up to an hour within
+the same connection, profile and target day. Each row hides independently
+when its data is unavailable.
+
 On the AVD, enable **Präsenz simulieren (AVD)** in the same settings to simulate
 occupancy for the current process. The approach simulation also works while
 the screensaver is enabled. Keep HA live and use interaction test mode for UI
 validation. These simulations do not verify physical sensor or backlight behavior.
+
+#### Adding a screensaver element
+
+`AmbientView` owns the refresh cycle and supplies one `AmbientFrame` per
+refresh. Add a stateless `AmbientLayout.Element` in `AmbientElements` and place
+it in the desired composition in `AmbientLayout`. Each element draws at a local
+origin on a 1440 × 720 design surface. The layout isolates paint and canvas
+state between elements. Keep network reads and timers outside drawing code.
+Both compositions remain fixed in the app and use the same display settings.
 
 ### Idle timeout and wake
 

@@ -7,7 +7,6 @@ import java.util.*;
 /** Three lines of context for the idle display, using HA calendar wall times. */
 final class AmbientAgenda {
     static final DateTimeFormatter TIME=DateTimeFormatter.ofPattern("HH:mm", Locale.GERMAN);
-    static final DateTimeFormatter DATE=DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMAN);
     static final DateTimeFormatter DAY=DateTimeFormatter.ofPattern("EEE", Locale.GERMAN);
 
     static List<CalendarModel.Event> select(CalendarModel model, LocalDateTime now) {

@@ -243,8 +243,7 @@ final class NativeCards {
         LinearLayout forecasts=column(activity);
         c.addView(forecasts);
         try {
-            JSONObject query=new JSONObject().put("type", "call_service").put("domain", "weather").put("service", "get_forecasts")
-                    .put("target", json("entity_id", entity)).put("service_data", json("type", "daily")).put("return_response", true);
+            JSONObject query=AmbientWeather.dailyQuery(entity);
             cache.get(status, "forecast:"+entity, 900000, cb->ha.readQuery(query, cb), (result, error)->{
                 if (!error.isEmpty()) {
                     status.setText("Vorhersage nicht verfügbar");
