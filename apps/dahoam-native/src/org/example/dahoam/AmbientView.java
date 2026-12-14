@@ -12,6 +12,8 @@ final class AmbientView extends View {
     private final Ha ha;
     private final Supplier<LocalDateTime> panelTime;
     private final AmbientLayout layout=new AmbientLayout();
+    private final CalendarModel.Birthday preview;
+    private final long started=SystemClock.uptimeMillis();
     private CalendarModel.Birthday active;
     private AmbientBirthday birthday;
     private AmbientFrame frame;
@@ -21,9 +23,10 @@ final class AmbientView extends View {
     private boolean loading, failed;
     private final Runnable tick=this::refresh;
 
-    AmbientView(Context context, Ha ha, Supplier<LocalDateTime> panelTime) {
+    AmbientView(Context context, Ha ha, Supplier<LocalDateTime> panelTime, CalendarModel.Birthday preview) {
         super(context);
         this.ha=ha;
+        this.preview=preview;
         this.panelTime=panelTime;
         setBackground(new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.BL_TR,
@@ -76,7 +79,7 @@ final class AmbientView extends View {
             });
         }
         LocalDateTime now=model==null?panelTime.get():LocalDateTime.now(model.zone).withSecond(0).withNano(0);
-        CalendarModel.Birthday selected=model==null?null:model.birthdayAt(now);
+        CalendarModel.Birthday selected=preview!=null?preview:model==null?null:model.birthdayAt(now);
         if (selected!=active) {
             active=selected;
             birthday=active==null?null:new AmbientBirthday(active.name,
@@ -96,7 +99,7 @@ final class AmbientView extends View {
         int minute=frame.now.getMinute();
         canvas.translate((minute/5%3-1)*5,(minute/15%3-1)*4);
         if (birthday!=null) {
-            birthday.draw(canvas,SystemClock.uptimeMillis());
+            birthday.draw(canvas,SystemClock.uptimeMillis()-started);
             if (isShown()) postInvalidateDelayed(40);
         }
         layout.draw(canvas,frame);

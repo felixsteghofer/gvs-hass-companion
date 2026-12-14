@@ -261,6 +261,10 @@ public final class MainActivity extends SettingsScreens {
             public void stateChanged(String id) {
                 if (stateAffectsPage(id)) MainActivity.this.changedSoon();
             }
+            public boolean previewBirthday(JSONObject event) {
+                CalendarModel.Birthday birthday=CalendarModel.Birthday.parse(event);
+                return birthday!=null&&displayController!=null&&displayController.previewBirthday(birthday);
+            }
             public void settingsRequested() {
                 syncPanelSettings();
             }
@@ -341,8 +345,8 @@ public final class MainActivity extends SettingsScreens {
                 int hour=panelTime().getHour();
                 return prefs.night&&prefs.inNight(hour)?.05f:hour>=18?.15f:.35f;
             }
-            public View ambientView() {
-                return new AmbientView(MainActivity.this, ha, this::panelTime);
+            public View ambientView(CalendarModel.Birthday preview) {
+                return new AmbientView(MainActivity.this, ha, this::panelTime, preview);
             }
             public boolean mayBlank() {
                 return !modal&&hasWindowFocus()&&!keyboardShown();

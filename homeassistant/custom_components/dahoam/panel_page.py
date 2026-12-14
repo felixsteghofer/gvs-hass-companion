@@ -252,6 +252,20 @@ async def page_card_delete(hass, panel, msg):
     return await overview(hass, panel)
 
 
+@command({vol.Required("type"): "dahoam/page/birthday_preview", vol.Required("profile_id"): str,
+          vol.Required("name"): str, vol.Required("theme"): str})
+async def page_birthday_preview(hass, panel, msg):
+    rule = next((r for r in entry_birthdays(panel.entry)
+                 if r["name"] == msg["name"] and r["theme"] == msg["theme"]), None)
+    if rule is None:
+        raise PageError("This birthday changed. Reload the page.")
+    try:
+        await panel.settings.preview_birthday(rule)
+    except ValueError as error:
+        raise PageError(str(error)) from None
+    return await overview(hass, panel)
+
+
 @command({vol.Required("type"): "dahoam/page/birthday", vol.Required("profile_id"): str,
           vol.Optional("previous", default=""): str, vol.Optional("birthday"): dict,
           vol.Optional("remove", default=False): bool})
@@ -450,6 +464,6 @@ async def async_register_page(hass):
     await panel_custom.async_register_panel(hass, frontend_url_path=URL_PATH, webcomponent_name="dahoam-panel",
                                             module_url=f"/dahoam/panel.js?v={VERSION}", require_admin=True,
                                             config={"version": VERSION})
-    for handler in (page_list, page_get, page_targets, page_card, page_card_delete, page_calendar, page_calendar_delete, page_calendar_default, page_birthday, page_shopping,
+    for handler in (page_list, page_get, page_targets, page_card, page_card_delete, page_calendar, page_calendar_delete, page_calendar_default, page_birthday, page_birthday_preview, page_shopping,
                     page_project, page_s7, page_account, page_inventory_approve):
         websocket_api.async_register_command(hass, handler)

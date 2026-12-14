@@ -38,7 +38,11 @@ public final class HaReconnectTest {
     }
 
     static class Listener implements Ha.Listener {
-        volatile int syncs;
+        volatile int syncs, previews;
+        public boolean previewBirthday(JSONObject event) {
+            previews++;
+            return event.optString("name").equals("Lea")&&event.optString("theme").equals("teddy");
+        }
         public void synced(JSONArray f, JSONArray a, JSONArray e, JSONArray d) {
             syncs++;
         }
@@ -56,6 +60,7 @@ public final class HaReconnectTest {
         final AtomicInteger refreshes=new AtomicInteger(), connections=new AtomicInteger();
         volatile String profileMode="ok";
         volatile int profileSubscription;
+        volatile JSONObject previewResult, settings;
         volatile int tokenStatus=200;
         volatile String validAccess="";
         volatile boolean rejectReads;
@@ -147,6 +152,8 @@ public final class HaReconnectTest {
                     if ((first&15)!=1) continue;
                     JSONObject request=new JSONObject(new String(bytes, StandardCharsets.UTF_8));
                     String type=request.getString("type");
+                    if (type.equals("dahoam/birthday/result")) previewResult=request;
+                    if (type.equals("dahoam/settings/sync")) settings=request;
                     types.add(type);
                     if (type.equals("auth")) {
                         send(socket, new JSONObject().put("type", "auth_ok"));
@@ -412,6 +419,19 @@ public final class HaReconnectTest {
                 WebSocket old=(WebSocket) field(ha, "socket");
                 WebSocketListener obsolete=(WebSocketListener) field(old, "listener");
                 int subscription=server.profileSubscription;
+                ha.settingsSync(new JSONObject(), (result,error)->{});
+                await(()->server.settings!=null,"panel advertised settings");
+                check(server.settings.getJSONObject("values").getBoolean("birthday_preview"),"preview supported");
+                JSONObject preview=new JSONObject().put("kind","birthday_preview").put("request","example")
+                        .put("name","Lea").put("theme","teddy").put("profile_id","other");
+                server.send(server.current,new JSONObject().put("id",subscription).put("type","event").put("event",preview));
+                preview.put("profile_id","test");
+                server.send(server.current,new JSONObject().put("id",subscription).put("type","event").put("event",preview));
+                await(()->server.previewResult!=null,"preview acknowledged");
+                check(listener.previews==1&&server.previewResult.getBoolean("shown")
+                        &&server.previewResult.getInt("subscription")==subscription
+                        &&server.previewResult.getString("request").equals("example"),"only this profile previews");
+
                 ha.pending.put("sensor.test", 42);
                 server.profileMode="silent";
                 server.send(server.current, new JSONObject().put("id", subscription).put("type", "event")

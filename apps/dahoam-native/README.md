@@ -659,6 +659,14 @@ tags are needed. Changes apply on the next agenda fetch. Birthdays outside
 the three visible rows still count, and simultaneous greetings rotate every
 minute. Removing a setting leaves the calendar untouched.
 
+Click **Preview** beside a saved birthday to play a 16-second loop immediately
+on that profile’s connected panel. It works outside the birthday and with
+automatic screensaving disabled. Touch the screen to return to the dashboard,
+or let the preview expire to resume the previous dashboard or idle mode.
+The preview uses the live clock, weather and agenda. It does not create an
+event, change proximity settings or queue anything for an offline panel.
+The panel app must support previews and be in the foreground.
+
 #### Adding a screensaver element
 
 `AmbientView` owns the refresh cycle and supplies one `AmbientFrame` per

@@ -120,3 +120,54 @@ async def test_entities_show_and_request_values(tmp_path):
         assert SettingNumber(panel, "lighting.night_start").native_unit_of_measurement == "h"
     finally:
         await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
+async def test_birthday_preview_is_live_and_acknowledged_only_by_target(tmp_path):
+    from custom_components.dahoam import panel_page
+    from custom_components.dahoam.panel_settings import birthday_result
+
+    hass = HomeAssistant(str(tmp_path))
+    try:
+        panel, connection = setup(hass)
+        rule = {"name": "Lea Müller", "theme": "teddy"}
+        panel.entry.options = {"birthdays": [rule]}
+        preview = panel_page.page_birthday_preview.handler
+        with pytest.raises(panel_page.PageError, match="offline"):
+            await preview(hass, panel, rule)
+        sync = {"id": 1, "profile_id": "p", "subscription": 7, "values": REPORT}
+        settings_sync(hass, connection, sync)
+        with pytest.raises(panel_page.PageError, match="Update the panel"):
+            await preview(hass, panel, rule)
+        settings_sync(hass, connection, dict(sync, values=dict(REPORT, birthday_preview=True)))
+        assert panel.settings.reported == REPORT and not connection.events
+        with pytest.raises(panel_page.PageError, match="changed"):
+            await preview(hass, panel, dict(rule, theme="fireworks"))
+        from unittest.mock import AsyncMock
+        with patch.object(panel_page, "overview", AsyncMock(return_value={})):
+            for shown in (True, False):
+                task = asyncio.create_task(preview(hass, panel, rule))
+                await asyncio.sleep(0)
+                subscription, event = connection.events[-1]
+                assert subscription == 7
+                assert event == {"kind": "birthday_preview", "request": event["request"], "profile_id": "p",
+                                 "name": "Lea", "theme": "teddy"}
+                msg = {"id": 2, "subscription": 7, "profile_id": "p", "request": event["request"], "shown": shown}
+                birthday_result(hass, Connection(connection.user), msg)
+                birthday_result(hass, connection, dict(msg, request="stale"))
+                assert not panel.settings.preview_request[3].done()
+                with pytest.raises(panel_page.PageError, match="still responding"):
+                    await preview(hass, panel, rule)
+                birthday_result(hass, connection, msg)
+                if shown:
+                    await task
+                else:
+                    with pytest.raises(panel_page.PageError, match="busy"):
+                        await task
+                assert panel.settings.preview_request is None
+        connection.subscriptions.clear()
+        with pytest.raises(panel_page.PageError, match="offline"):
+            await preview(hass, panel, rule)
+        assert not panel.settings.pending and panel.entry.options == {"birthdays": [rule]}
+    finally:
+        await hass.async_stop(force=True)

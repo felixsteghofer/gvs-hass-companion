@@ -129,6 +129,9 @@ try {
   await calendarDialog.getByRole('button',{name:'Save',exact:true}).click();
   await calendarDialog.waitFor({state:'detached'});
   await birthdays.getByText('Fireworks').waitFor();
+  await birthdays.getByRole('button',{name:'Preview',exact:true}).click();
+  await root.getByText('Panel offline. Open the panel app and try again.',{exact:false}).waitFor();
+  await birthdays.getByText('Fireworks').waitFor();
   // The default picker offers only calendars that accept events and can clear the default.
   const picker=root.locator('#default-select');
   assert.deepEqual(await picker.evaluate(e=>e.options.map(o=>o.label)),['None · the panel only shows events','Family']);
@@ -286,6 +289,31 @@ try {
   await page.reload();
   await root.getByRole('heading',{name:'ETS project'}).waitFor();
   assert.deepEqual(await root.evaluate(e=>e.state.inventory),{count:1,pending:null});
+  await root.getByRole('tab',{name:'Calendar'}).click();
+  await birthdays.getByText('Fireworks').waitFor();
+  // A connected panel confirms the saved rule over its existing profile stream.
+  await page.evaluate(({profile_id,token})=>new Promise((resolve,reject)=>{
+    const socket=new WebSocket('ws://'+location.host+'/api/websocket');
+    const send=message=>socket.send(JSON.stringify(message));
+    const timeout=setTimeout(()=>{socket.close();reject(Error('Preview setup timed out'));},5000);
+    socket.onmessage=event=>{
+      const data=JSON.parse(event.data);
+      if(data.type==='auth_required') send({type:'auth',access_token:token});
+      if(data.type==='auth_ok') send({type:'dahoam/subscribe',id:1,profile_id});
+      if(data.event?.kind==='snapshot') send({type:'dahoam/settings/sync',id:2,profile_id,subscription:1,
+        values:{'display.screensaver':false,birthday_preview:true}});
+      if(data.type==='result'&&data.id===2&&data.success) {clearTimeout(timeout);resolve();}
+      if(data.event?.kind==='birthday_preview') {
+        const {request,name,theme}=data.event;
+        send({type:'dahoam/birthday/result',id:3,profile_id,subscription:1,request,
+          shown:name==='Lea'&&theme==='fireworks'&&data.id===1});
+      }
+      if(data.type==='result'&&data.id===3) socket.close();
+    };
+  }),{profile_id:session.entry_id,token:session.panel_token});
+  await birthdays.getByRole('button',{name:'Preview',exact:true}).click();
+  await root.getByRole('status').filter({hasText:'Birthday preview started on the panel.'}).waitFor();
+  await page.screenshot({path:output+'/birthday-preview.png'});
   assert.deepEqual(errors,[]);
   console.log('Real HA panel page passed: Configure and device-page links, overview checklist, native target/card saving and reload, KNX, doorbell, maintenance, tab history, mobile with HA menu button, admin-only, panels list, DHCP discovery, and permission-checked KNX inventory approval.');
 } catch(error) {

@@ -293,7 +293,7 @@ class DahoamPanel extends HTMLElement {
         <div class="card"><div class="row"><div><h2>Calendars on the panel</h2><p class="muted intro">Shown together on the panel’s <strong>Kalender</strong> page, each in its own colour. Up to 8 per panel.</p></div><ha-button appearance="accent" id="add-calendar">Add calendar</ha-button></div><div id="calendars"></div></div>
         <div class="card"><h2>New events from the panel</h2><p class="muted">The panel’s <strong>Neuer Termin</strong> button adds events to this calendar. Only Home Assistant calendars that accept new events can be chosen; ICS links are read-only.</p><div id="calendar-default"></div></div>
         <div class="card"><div class="row"><div><h2>Birthday animations</h2>
-          <p class="muted intro">On the presence screensaver, celebrate all-day events like <strong>🎂 Lea</strong> from the calendars above. Only listed names play an animation.</p></div>
+          <p class="muted intro">The screensaver celebrates listed names on all-day events like <strong>🎂 Lea</strong>.<br>Preview plays on this panel for 16 seconds. Touch the screen to stop it.</p></div>
           <ha-button appearance="accent" id="add-birthday">Add birthday</ha-button></div><div id="birthdays"></div></div>`;
       root.querySelector("#add-birthday").onclick = () => this.editBirthday();
       root.querySelector("#add-calendar").onclick = () => {
@@ -324,7 +324,14 @@ class DahoamPanel extends HTMLElement {
       box.dataset.view = key;
       box.innerHTML = rules.length ? `<ul class="list">${rules.map((r, i) => `<li><div><strong>${esc(r.name)}</strong>
         <small>${esc(BIRTHDAY_THEMES[r.theme])}</small></div><div class="actions">
+        <ha-button appearance="outlined" data-preview="${i}">Preview</ha-button>
         <ha-button appearance="plain" data-edit="${i}">Edit</ha-button><ha-button appearance="plain" data-remove="${i}">Remove</ha-button></div></li>`).join("")}</ul>` : "";
+      box.querySelectorAll("[data-preview]").forEach((b) => b.onclick = async () => {
+        const {name, theme} = rules[b.dataset.preview];
+        b.disabled = true;
+        await this.call("dahoam/page/birthday_preview", {name, theme, message: "Birthday preview started on the panel."});
+        b.disabled = false;
+      });
       box.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => this.editBirthday(rules[b.dataset.edit]));
       box.querySelectorAll("[data-remove]").forEach((b) => b.onclick = async () => {
         const previous = rules[b.dataset.remove].name;

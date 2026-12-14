@@ -8,7 +8,9 @@ accepted in either direction; values are validated here and again by the panel's
 settings validators. Sessions that never synced settings (older apps) are never sent
 the ``settings`` event, which those apps would reject.
 """
+import asyncio
 import logging
+import uuid
 import time
 
 import probatio as vol
@@ -82,6 +84,8 @@ class PanelSettings:
         self.pending = {}
         self.misses = {}
         self.seen = 0.0
+        self.preview_supported = False
+        self.preview_request = None
         self.session = None  # (connection, subscription id) of the app that last synced
 
     @property
@@ -96,12 +100,13 @@ class PanelSettings:
         async_dispatcher_send(self.hass, settings_signal(self.panel.entry.entry_id))
 
     @callback
-    def report(self, connection, subscription, values):
+    def report(self, connection, subscription, values, *, preview=False):
         """Store reported values; settle or retire pending changes; return what HA still wants."""
         clean = {k: v for k, v in values.items() if k in SETTINGS}
         self.reported = clean
         self.seen = time.monotonic()
         self.session = (connection, subscription)
+        self.preview_supported = preview
         for key in list(self.pending):
             if clean.get(key) == self.pending[key]:
                 self.pending.pop(key)
@@ -137,6 +142,33 @@ class PanelSettings:
         except Exception:  # A closing socket must never break the entity call.
             self.session = None
 
+    async def preview_birthday(self, rule):
+        """One live request. Never queue a greeting for a later connection."""
+        connection, subscription = self.session or (None, None)
+        if not self.available or connection is None or subscription not in connection.subscriptions:
+            raise ValueError("Panel offline. Open the panel app and try again.")
+        if not self.panel.permits(connection.user):
+            raise ValueError("The panel account no longer has access.")
+        if not self.preview_supported:
+            raise ValueError("Update the panel app to use birthday previews.")
+        if self.preview_request:
+            raise ValueError("The panel is still responding to a preview request.")
+        request = uuid.uuid4().hex
+        result = asyncio.get_running_loop().create_future()
+        self.preview_request = (connection, subscription, request, result)
+        try:
+            try:
+                connection.send_event(subscription, {"kind": "birthday_preview", "request": request,
+                    "profile_id": self.panel.entry.entry_id, "name": rule["name"].split()[0], "theme": rule["theme"]})
+            except Exception:
+                raise ValueError("The panel disconnected. Try again when it reconnects.") from None
+            if not await asyncio.wait_for(result, 5):
+                raise ValueError("Panel busy. Return to the dashboard and try again.")
+        except TimeoutError:
+            raise ValueError("The panel did not confirm the preview. Check its connection.") from None
+        finally:
+            self.preview_request = None
+
     @callback
     def disconnect(self):
         self.session = None
@@ -155,8 +187,25 @@ def settings_sync(hass, connection, msg):
         connection.send_error(msg["id"], "invalid_subscription", "An active profile subscription is required")
         return
     values = {k: v for k, v in msg["values"].items() if valid(k, v)}
-    connection.send_result(msg["id"], {"desired": panel.settings.report(connection, msg["subscription"], values)})
+    # Older integrations ignore unrecognised values. Never mirror this capability as a setting.
+    desired = panel.settings.report(connection, msg["subscription"], values,
+                                    preview=msg["values"].get("birthday_preview") is True)
+    connection.send_result(msg["id"], {"desired": desired})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "dahoam/birthday/result", vol.Required("profile_id"): str,
+                                  vol.Required("subscription"): int, vol.Required("request"): str, vol.Required("shown"): bool})
+@callback
+def birthday_result(hass, connection, msg):
+    panel = hass.data.get(DOMAIN, {}).get(msg["profile_id"])
+    pending = panel.settings.preview_request if panel and panel.permits(connection.user) else None
+    if (pending and pending[:3] == (connection, msg["subscription"], msg["request"])
+            and panel.settings.session == pending[:2] and msg["subscription"] in connection.subscriptions
+            and not pending[3].done()):
+        pending[3].set_result(msg["shown"])
+    connection.send_result(msg["id"], {})
 
 
 def register_settings(hass):
     websocket_api.async_register_command(hass, settings_sync)
+    websocket_api.async_register_command(hass, birthday_result)

@@ -14,7 +14,7 @@ final class DisplayController implements SensorEventListener {
         DisplayPrefs displayPrefs();
         boolean occupied();
         float ambientBrightness();
-        View ambientView();
+        View ambientView(CalendarModel.Birthday preview);
         boolean mayBlank();
         boolean keepButtonInput();
         void displayAwoke();
@@ -28,6 +28,9 @@ final class DisplayController implements SensorEventListener {
     private FrameLayout overlay;
     private View underlay;
     private boolean automaticIdle, ambient;
+    private CalendarModel.Birthday preview;
+    private boolean returnToIdle, returnToAutomatic;
+    private final Runnable previewEnd=this::endPreview;
     private final Runnable idleCheck=this::updateIdle;
     private boolean resumed, blank, near, confirmedNear, listening, wakeTouch, wakeKey;
     private long lastActivity;
@@ -59,7 +62,7 @@ final class DisplayController implements SensorEventListener {
     private final Runnable timeout=this::checkTimeout;
     private final Runnable nearConfirmed=this::confirmStableNear;
     private void confirmStableNear() {
-        if (resumed&&near&&host.displayPrefs().approach) {
+        if (preview==null&&resumed&&near&&host.displayPrefs().approach) {
             confirmedNear=true;
             wake();
         }
@@ -196,12 +199,38 @@ final class DisplayController implements SensorEventListener {
         enterIdle(false);
     }
 
-    private void enterIdle(boolean automatic) {
-        if (blank||!resumed||!host.mayBlank()) return;
+    boolean previewBirthday(CalendarModel.Birthday birthday) {
+        if (!resumed||overlay==null||DisplaySleepService.sleeping||!host.mayBlank()) return false;
+        // Repeated previews replace the animation but preserve the original return state.
+        if (preview==null) {
+            returnToIdle=blank;
+            returnToAutomatic=automaticIdle;
+        }
+        if (blank) restore(false);
+        beginOverlay();
+        preview=birthday;
+        ambient=true;
+        showAgenda();
+        handler.postDelayed(previewEnd,AmbientBirthday.PERIOD_MS);
+        return true;
+    }
+
+    private void endPreview() {
+        if (preview==null) return;
+        restore(!returnToIdle);
+        if (returnToIdle) enterIdle(returnToAutomatic);
+    }
+
+    private void beginOverlay() {
         handler.removeCallbacks(timeout);
         blank=true;
         previousBrightness=activity.getWindow().getAttributes().screenBrightness;
         if (underlay!=null) underlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+    }
+
+    private void enterIdle(boolean automatic) {
+        if (blank||!resumed||!host.mayBlank()) return;
+        beginOverlay();
         automaticIdle=automatic;
         if (automaticIdle) {
             handler.postDelayed(idleCheck, 15000);
@@ -243,7 +272,7 @@ final class DisplayController implements SensorEventListener {
         if (overlay==null) return;
         overlay.setVisibility(View.VISIBLE);
         overlay.setContentDescription("Uhr und Kalender · Berühren zum Aufwecken");
-        overlay.addView(host.ambientView(), new FrameLayout.LayoutParams(-1,-1));
+        overlay.addView(host.ambientView(preview), new FrameLayout.LayoutParams(-1,-1));
         overlay.requestFocus();
         dimAgenda();
     }
@@ -305,6 +334,8 @@ final class DisplayController implements SensorEventListener {
     }
 
     private void restore(boolean notify) {
+        handler.removeCallbacks(previewEnd);
+        preview=null;
         handler.removeCallbacks(idleCheck);
         automaticIdle=false;
         ambient=false;
