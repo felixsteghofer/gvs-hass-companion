@@ -48,6 +48,7 @@ const CARD_LABELS = {name: "Name", scene_on: "On scene", scene_off: "Off scene",
 
 const CALENDAR_COLORS = {cyan: ["Cyan", "#009fc7"], amber: ["Amber", "#ed9c20"], green: ["Green", "#4c9573"],
   blue: ["Blue", "#4b7da5"], rose: ["Rose", "#d4587a"], violet: ["Violet", "#8a6cc9"]};
+const BIRTHDAY_THEMES = {fireworks: "Fireworks", teddy: "Teddy and balloons"};
 const calendarSchema = (type, editing) => [
   {name: "type", required: true, selector: {select: {mode: "list", options: [
     {value: "entity", label: "Home Assistant calendar"}, {value: "ics", label: "ICS link (Google, iCloud, Outlook, …)"}]}}},
@@ -290,7 +291,11 @@ class DahoamPanel extends HTMLElement {
       root.dataset.built = "1";
       root.innerHTML = `
         <div class="card"><div class="row"><div><h2>Calendars on the panel</h2><p class="muted intro">Shown together on the panel’s <strong>Kalender</strong> page, each in its own colour. Up to 8 per panel.</p></div><ha-button appearance="accent" id="add-calendar">Add calendar</ha-button></div><div id="calendars"></div></div>
-        <div class="card"><h2>New events from the panel</h2><p class="muted">The panel’s <strong>Neuer Termin</strong> button adds events to this calendar. Only Home Assistant calendars that accept new events can be chosen; ICS links are read-only.</p><div id="calendar-default"></div></div>`;
+        <div class="card"><h2>New events from the panel</h2><p class="muted">The panel’s <strong>Neuer Termin</strong> button adds events to this calendar. Only Home Assistant calendars that accept new events can be chosen; ICS links are read-only.</p><div id="calendar-default"></div></div>
+        <div class="card"><div class="row"><div><h2>Birthday animations</h2>
+          <p class="muted intro">On the presence screensaver, celebrate all-day events like <strong>🎂 Lea</strong> from the calendars above. Only listed names play an animation.</p></div>
+          <ha-button appearance="accent" id="add-birthday">Add birthday</ha-button></div><div id="birthdays"></div></div>`;
+      root.querySelector("#add-birthday").onclick = () => this.editBirthday();
       root.querySelector("#add-calendar").onclick = () => {
         const used = new Set(this.state.calendars.map((c) => c.color));
         this.editCalendar({type: "entity", default: !this.state.calendars.some((c) => c.default),
@@ -311,6 +316,20 @@ class DahoamPanel extends HTMLElement {
         const c = list.find((x) => x.id === b.dataset.calendarDelete);
         if (await confirmAction(this, "Remove calendar", `Remove “${c.label}” from this panel? The calendar itself is not changed.`, "Remove"))
           this.call("dahoam/page/calendar_delete", {calendar_id: c.id, message: "Calendar removed."});
+      });
+    }
+    const box = root.querySelector("#birthdays"), rules = s.birthdays || [];
+    const key = JSON.stringify(rules);
+    if (box.dataset.view !== key) {
+      box.dataset.view = key;
+      box.innerHTML = rules.length ? `<ul class="list">${rules.map((r, i) => `<li><div><strong>${esc(r.name)}</strong>
+        <small>${esc(BIRTHDAY_THEMES[r.theme])}</small></div><div class="actions">
+        <ha-button appearance="plain" data-edit="${i}">Edit</ha-button><ha-button appearance="plain" data-remove="${i}">Remove</ha-button></div></li>`).join("")}</ul>` : "";
+      box.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => this.editBirthday(rules[b.dataset.edit]));
+      box.querySelectorAll("[data-remove]").forEach((b) => b.onclick = async () => {
+        const previous = rules[b.dataset.remove].name;
+        if (await confirmAction(this, "Remove animation", `Stop celebrating ${previous} on this panel? The calendar stays unchanged.`, "Remove"))
+          this.call("dahoam/page/birthday", {previous, remove: true, message: "Animation removed."});
       });
     }
     this.renderCalendarDefault(root.querySelector("#calendar-default"), list);
@@ -395,10 +414,7 @@ class DahoamPanel extends HTMLElement {
   /** Add/edit in a dialog, so the form opens where the user is and needs no scrolling. */
   async editCalendar(value, id) {
     if (!(await loadForms())) { this.error = "The calendar editor could not be loaded. Reload the page and try again."; this.render(); return; }
-    const dialog = document.createElement("ha-dialog");
-    dialog.headerTitle = id ? "Edit calendar" : "Add calendar";
-    dialog.width = "medium";
-    let data = value, saving = false;
+    let data = value;
     const form = document.createElement("ha-form");
     form.hass = this._hass; form.schema = calendarSchema(value.type, !!id); form.data = value;
     form.computeLabel = (field) => CALENDAR_LABELS[field.name] || field.name;
@@ -415,6 +431,33 @@ class DahoamPanel extends HTMLElement {
       }
       data = next; form.data = next;
     });
+    this.calendarDialog(form, id ? "Edit calendar" : "Add calendar", !!id, (onError, save) => {
+      if (data.type === "ics") save.textContent = "Checking link…";
+      return this.call("dahoam/page/calendar", {calendar: data, calendar_id: id, onError,
+        message: id ? "Calendar saved. The panel receives it on its next sync." : "Calendar added. The panel shows it on its next sync."});
+    });
+  }
+  async editBirthday(rule) {
+    if (!(await loadForms())) { this.error = "The birthday editor could not be loaded."; this.render(); return; }
+    const form = document.createElement("ha-form");
+    form.hass = this._hass;
+    form.data = rule ? {...rule} : {theme: "fireworks"};
+    form.schema = [
+      {name: "name", required: true, selector: {text: {}}},
+      {name: "theme", required: true, selector: {select: {mode: "list",
+        options: Object.entries(BIRTHDAY_THEMES).map(([value, label]) => ({value, label}))}}},
+    ];
+    form.computeLabel = (field) => field.name === "name" ? "Name in calendar" : "Animation";
+    form.computeHelper = (field) => field.name === "name" ? "Enter the full name after 🎂. For 🎂 Lea Müller, enter Lea Müller. The greeting uses Lea." : "";
+    form.addEventListener("value-changed", (event) => { form.data = event.detail.value; });
+    this.calendarDialog(form, rule ? "Edit birthday" : "Add birthday", !!rule, (onError) =>
+      this.call("dahoam/page/birthday", {birthday: form.data, previous: rule?.name || "", onError, message: "Birthday animation saved."}));
+  }
+  calendarDialog(form, title, editing, submit) {
+    const dialog = document.createElement("ha-dialog");
+    dialog.headerTitle = title;
+    dialog.width = "medium";
+    let saving = false;
     const error = document.createElement("ha-alert");
     error.alertType = "error"; error.hidden = true;
     const footer = document.createElement("div");
@@ -422,16 +465,13 @@ class DahoamPanel extends HTMLElement {
     footer.style.cssText = "display:flex;justify-content:flex-end;gap:8px;padding:16px 24px";
     const cancel = document.createElement("ha-button"), save = document.createElement("ha-button");
     cancel.appearance = "plain"; cancel.textContent = "Cancel";
-    save.appearance = "accent"; save.textContent = id ? "Save" : "Add";
+    save.appearance = "accent"; save.textContent = editing ? "Save" : "Add";
     cancel.onclick = () => { if (!saving) dialog.open = false; };
     save.onclick = async () => {
       if (saving) return;
       saving = save.disabled = cancel.disabled = true; error.hidden = true;
-      if (data.type === "ics") save.textContent = "Checking link…";
-      const saved = await this.call("dahoam/page/calendar", {calendar: data, calendar_id: id,
-        message: id ? "Calendar saved. The panel receives it on its next sync." : "Calendar added. The panel shows it on its next sync.",
-        onError: (detail) => { error.textContent = detail; error.hidden = false; }});
-      saving = save.disabled = cancel.disabled = false; save.textContent = id ? "Save" : "Add";
+      const saved = await submit((detail) => { error.textContent = detail; error.hidden = false; }, save);
+      saving = save.disabled = cancel.disabled = false; save.textContent = editing ? "Save" : "Add";
       if (saved) dialog.open = false;
     };
     footer.append(cancel, save);

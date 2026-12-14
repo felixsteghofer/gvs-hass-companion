@@ -22,17 +22,35 @@ final class CalendarModel {
         }
     }
 
+    static final class Birthday {
+        final String name, theme;
+
+        private Birthday(String name, String theme) {
+            this.name=name;
+            this.theme=theme;
+        }
+
+        static Birthday parse(JSONObject value) {
+            if (value==null) return null;
+            String name=clip(value.optString("name"),80), theme=value.optString("theme");
+            if (name.isEmpty()||!("teddy".equals(theme)||"fireworks".equals(theme))) return null;
+            return new Birthday(name,theme);
+        }
+    }
+
     static final class Event {
         final String source, title, location;
         final LocalDateTime start, end;
         final boolean allDay;
-        Event(String source, String title, String location, LocalDateTime start, LocalDateTime end, boolean allDay) {
+        final Birthday birthday;
+        Event(String source, String title, String location, LocalDateTime start, LocalDateTime end, boolean allDay, Birthday birthday) {
             this.source=source;
             this.title=title;
             this.location=location;
             this.start=start;
             this.end=end;
             this.allDay=allDay;
+            this.birthday=birthday;
         }
 
         /** Whether the event occupies any part of ``day`` (all-day ends are exclusive). */
@@ -84,7 +102,8 @@ final class CalendarModel {
                 boolean allDay=e.optBoolean("all_day");
                 LocalDateTime start=time(e.getString("start"), allDay), end=time(e.getString("end"), allDay);
                 if (end.isBefore(start)) end=start;
-                model.events.add(new Event(e.getString("source"), clip(e.optString("title"), 160), clip(e.optString("location"), 160), start, end, allDay));
+                model.events.add(new Event(e.getString("source"), clip(e.optString("title"), 160), clip(e.optString("location"), 160), start, end, allDay,
+                        allDay?Birthday.parse(e.optJSONObject("birthday")):null));
             } catch (DateTimeException|JSONException invalid) {
                 Logs.ignored("CalendarModel.parse", invalid);
             }
@@ -104,6 +123,18 @@ final class CalendarModel {
 
     boolean covers(LocalDate day) {
         return !day.isBefore(first)&&day.isBefore(first.plusDays(days));
+    }
+
+    /** Rotate once per minute, including birthdays outside the three agenda rows. */
+    Birthday birthdayAt(LocalDateTime now) {
+        Map<String,Birthday> matches=new LinkedHashMap<>();
+        for (Event event:events) {
+            if (event.birthday!=null&&event.start.toLocalDate().equals(now.toLocalDate()))
+                matches.put(event.title,event.birthday);
+        }
+        if (matches.isEmpty()) return null;
+        int minute=now.getHour()*60+now.getMinute();
+        return new ArrayList<>(matches.values()).get(minute%matches.size());
     }
 
     List<Event> on(LocalDate day) {

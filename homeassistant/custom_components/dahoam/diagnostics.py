@@ -4,7 +4,7 @@ from homeassistant.components.diagnostics import async_redact_data
 from .cards import entry_cards
 from .const import DOMAIN
 
-REDACT = {"user_id", "host", "address", "password", "token", "url"}
+REDACT = {"user_id", "host", "address", "password", "token", "url", "birthdays"}
 
 
 async def async_get_config_entry_diagnostics(hass, entry):

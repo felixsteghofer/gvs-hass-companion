@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- Choose Fireworks or Teddy and balloons per name in the panel’s Home
+  Assistant Calendar tab. The presence screensaver celebrates matching
+  all-day 🎂 events with a personalized greeting.
+
 ## 0.1.82 — 2026-12-14
 
 _Panel app 0.1.82._

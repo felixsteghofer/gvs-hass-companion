@@ -254,3 +254,30 @@ async def test_default_picker_checks_write_support_and_can_clear():
         assert panel.entry.options["default_calendar"] == A
         await panel_page.page_calendar_default.handler(hass, panel, {"calendar_id": ""})
         assert "default_calendar" not in panel.entry.options and panel.entry.options["calendars"] == calendars_
+
+
+@pytest.mark.asyncio
+async def test_birthday_rules_are_per_panel_and_match_only_synced_all_day_names():
+    hass, panel = page({"calendars": [{"id": A, "type": "entity", "entity_id": "calendar.family", "name": "Family"}]})
+    save = panel_page.page_birthday.handler
+    with patch.object(panel_page, "overview", AsyncMock(return_value={})):
+        await save(hass, panel, {"birthday": {"name": "  Lea  Müller ", "theme": "teddy"}})
+        for name, theme in [("Lea Müller", "fireworks"), ("", "teddy"), ("🎂 Lea", "teddy"), ("Mia", "invalid")]:
+            with pytest.raises(PageError):
+                await save(hass, panel, {"birthday": {"name": name, "theme": theme}})
+        assert panel.entry.options["birthdays"] == [{"name": "Lea Müller", "theme": "teddy"}]
+        items = [{"summary": title, "start": "2026-10-26", "end": "2026-10-27"} for title in
+                 ("🎂 LEA Müller", "🎂\ufe0f Lea  Müller", "🎂 Lea Müller Junior", "Lea Müller", "🎂 Mia")]
+        items.append({"summary": "🎂 Lea Müller", "start": "2026-10-26T14:00", "end": "2026-10-26T15:00"})
+        hass.config = SimpleNamespace(time_zone="Europe/Berlin")
+        hass.services = SimpleNamespace(async_call=AsyncMock(return_value={"calendar.family": {"events": items}}))
+        with patch.object(calendars.dt_util, "get_default_time_zone", return_value=TZ):
+            result = await calendars.events(hass, panel.entry, None, dt.date(2026, 10, 26), 7)
+        assert len(result["events"]) == 6
+        matches = [row for row in result["events"] if "birthday" in row]
+        assert len(matches) == 2 and all(row["all_day"] and row["birthday"] == {"name": "Lea", "theme": "teddy"}
+                                          for row in matches)
+        await save(hass, panel, {"previous": "Lea Müller", "birthday": {"name": "Mia", "theme": "fireworks"}})
+        assert panel.entry.options["birthdays"] == [{"name": "Mia", "theme": "fireworks"}]
+        await save(hass, panel, {"previous": "Mia", "remove": True})
+        assert not panel.entry.options["birthdays"] and panel.entry.options["calendars"]

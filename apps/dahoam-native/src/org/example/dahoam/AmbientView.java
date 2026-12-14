@@ -12,6 +12,8 @@ final class AmbientView extends View {
     private final Ha ha;
     private final Supplier<LocalDateTime> panelTime;
     private final AmbientLayout layout=new AmbientLayout();
+    private CalendarModel.Birthday active;
+    private AmbientBirthday birthday;
     private AmbientFrame frame;
     private CalendarModel model;
     private String source="";
@@ -74,6 +76,12 @@ final class AmbientView extends View {
             });
         }
         LocalDateTime now=model==null?panelTime.get():LocalDateTime.now(model.zone).withSecond(0).withNano(0);
+        CalendarModel.Birthday selected=model==null?null:model.birthdayAt(now);
+        if (selected!=active) {
+            active=selected;
+            birthday=active==null?null:new AmbientBirthday(active.name,
+                    "teddy".equals(active.theme)?AmbientBirthday.Theme.TEDDY:AmbientBirthday.Theme.FIREWORKS);
+        }
         String tomorrow=ha.ambientForecast.get(ha,today.plusDays(1),zone,elapsed,this::refresh);
         frame=new AmbientFrame(now,model,failed,ha.ambientForecast.current(ha,elapsed,this::refresh),tomorrow);
         invalidate();
@@ -87,6 +95,10 @@ final class AmbientView extends View {
         canvas.scale(scale,scale);
         int minute=frame.now.getMinute();
         canvas.translate((minute/5%3-1)*5,(minute/15%3-1)*4);
+        if (birthday!=null) {
+            birthday.draw(canvas,SystemClock.uptimeMillis());
+            if (isShown()) postInvalidateDelayed(40);
+        }
         layout.draw(canvas,frame);
     }
 }

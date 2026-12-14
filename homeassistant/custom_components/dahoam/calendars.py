@@ -12,6 +12,7 @@ import logging
 import re
 import time
 import uuid
+import unicodedata
 from urllib.parse import urlsplit, urlunsplit
 
 import probatio as vol
@@ -147,6 +148,29 @@ def describe(hass, source, default_id=None):
 
 # --- Event rows -------------------------------------------------------------
 
+def birthday_name(value):
+    """Match the complete name after the sync script's cake marker."""
+    return unicodedata.normalize("NFC", " ".join(value.split())) if isinstance(value, str) else ""
+
+
+def entry_birthdays(entry):
+    return [rule for rule in entry.options.get("birthdays", []) if isinstance(rule, dict)
+            and birthday_name(rule.get("name")) and rule.get("theme") in ("fireworks", "teddy")]
+
+
+def mark_birthdays(rows, entry):
+    rules = {birthday_name(r["name"]).casefold(): r for r in entry_birthdays(entry)}
+    if not rules:
+        return
+    for row in rows:
+        if not row["all_day"] or not row["title"].startswith("🎂"):
+            continue
+        name = birthday_name(row["title"][1:].removeprefix("\ufe0f"))
+        rule = rules.get(name.casefold())
+        if rule:
+            row["birthday"] = {"name": rule["name"].split()[0], "theme": rule["theme"]}
+
+
 def _local(value, tz):
     """(naive local datetime, all_day) for a date, datetime or ISO string."""
     if isinstance(value, str):
@@ -274,6 +298,7 @@ async def events(hass, entry, user, first, days):
 
     results = await asyncio.gather(*(one(s) for s in sources))
     rows = sorted((r for _, found, _ in results for r in found), key=_sort_key)
+    mark_birthdays(rows[:MAX_EVENTS], entry)
     return {"time_zone": str(hass.config.time_zone), "start": first.isoformat(), "days": days,
             "today": dt_util.now().date().isoformat(),
             "sources": [{"id": s["id"], "name": display_name(hass, s), "color": s["color"], "error": error}

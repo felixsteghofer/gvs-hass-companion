@@ -21,6 +21,21 @@ final class CalendarTest {
                         .put(event(A, "Broken", "nope", "2026-11-25", false)));
         CalendarModel m=CalendarModel.parse(result);
         LocalDateTime morning=LocalDateTime.parse("2026-11-24T09:12");
+        ModelTest.check(m.birthdayAt(morning)==null,"Unconfigured calendars stay quiet");
+        JSONObject birthdays=new JSONObject(result.toString());
+        JSONArray rows=birthdays.getJSONArray("events");
+        for (String name:new String[]{"Lea","Mia"}) {
+            rows.put(event(A,"🎂 "+name,"2026-11-24","2026-11-25",true).put("birthday",
+                    new JSONObject().put("name",name).put("theme",name.equals("Lea")?"teddy":"fireworks")));
+        }
+        CalendarModel special=CalendarModel.parse(birthdays);
+        ModelTest.check(special.birthdayAt(morning).name.equals("Lea")&&special.birthdayAt(morning).theme.equals("teddy"),
+                "Birthday outside the visible agenda");
+        ModelTest.check(special.birthdayAt(morning.plusMinutes(1)).theme.equals("fireworks"),"Shared birthday");
+        ModelTest.check(special.birthdayAt(morning.minusDays(1))==null&&special.birthdayAt(morning.plusDays(1))==null,
+                "Only on the birthday");
+        ModelTest.check(CalendarModel.Birthday.parse(new JSONObject().put("name","Mia").put("theme","unknown"))==null,
+                "Unknown effects are ignored");
         AmbientFrame clockOnly=new AmbientFrame(morning,null,false);
         ModelTest.check(clockOnly.events.isEmpty()&&clockOnly.calendarStatus.isEmpty(), "Clock without calendars");
         ModelTest.check(new AmbientFrame(morning,null,true).calendarStatus.equals("Kalender nicht verfügbar"), "Calendar offline");

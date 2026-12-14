@@ -12,7 +12,7 @@ from homeassistant.components import panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.exceptions import HomeAssistantError
 
-from .calendars import MAX_SOURCES, check_feed, describe, entry_calendars, validate_calendars, writable
+from .calendars import MAX_SOURCES, birthday_name, entry_birthdays, check_feed, describe, entry_calendars, validate_calendars, writable
 from .cards import entry_cards, profile_options, validate_cards
 from .shopping import check_list, describe as describe_shopping
 from .const import DOMAIN
@@ -172,6 +172,7 @@ async def overview(hass, panel):
         "command_mode": command_mode(panel),
         "entities": len(snapshot["entities"]), "controls": len(snapshot["controls"]),
         "sync_targets": entry.options.get("sync_targets", {}), "cards": entry_cards(entry),
+        "birthdays": entry_birthdays(entry),
         "calendars": [describe(hass, source, entry.options.get("default_calendar")) for source in entry_calendars(entry)],
         "shopping": describe_shopping(hass, entry),
         "deployment": {k: dep.get(k) for k in ("status", "mode", "running", "app_installed", "app_sha256", "bundled_app",
@@ -248,6 +249,37 @@ async def page_card_delete(hass, panel, msg):
         raise PageError("This card no longer exists. Reload the page.")
     options["cards"] = [c for c in cards if c["id"] != msg["card_id"]]
     write(hass, panel, options)
+    return await overview(hass, panel)
+
+
+@command({vol.Required("type"): "dahoam/page/birthday", vol.Required("profile_id"): str,
+          vol.Optional("previous", default=""): str, vol.Optional("birthday"): dict,
+          vol.Optional("remove", default=False): bool})
+async def page_birthday(hass, panel, msg):
+    rules = entry_birthdays(panel.entry)
+    previous = msg.get("previous", "")
+    index = next((i for i, rule in enumerate(rules) if rule["name"] == previous), None)
+    if previous and index is None:
+        raise PageError("This birthday changed. Reload the page.")
+    if msg.get("remove"):
+        if index is None:
+            raise PageError("Choose a birthday to remove.")
+        rules.pop(index)
+    else:
+        value = msg.get("birthday", {})
+        name = birthday_name(value.get("name"))
+        if not name or len(name) > 80 or name.startswith("🎂"):
+            raise PageError("Enter the name after 🎂, up to 80 characters.")
+        if value.get("theme") not in ("fireworks", "teddy"):
+            raise PageError("Choose an animation.")
+        if any(i != index and r["name"].casefold() == name.casefold() for i, r in enumerate(rules)):
+            raise PageError("This name already has an animation. Edit it instead.")
+        rule = {"name": name, "theme": value["theme"]}
+        if index is None:
+            rules.append(rule)
+        else:
+            rules[index] = rule
+    write(hass, panel, dict(panel.entry.options, birthdays=rules))
     return await overview(hass, panel)
 
 
@@ -418,6 +450,6 @@ async def async_register_page(hass):
     await panel_custom.async_register_panel(hass, frontend_url_path=URL_PATH, webcomponent_name="dahoam-panel",
                                             module_url=f"/dahoam/panel.js?v={VERSION}", require_admin=True,
                                             config={"version": VERSION})
-    for handler in (page_list, page_get, page_targets, page_card, page_card_delete, page_calendar, page_calendar_delete, page_calendar_default, page_shopping,
+    for handler in (page_list, page_get, page_targets, page_card, page_card_delete, page_calendar, page_calendar_delete, page_calendar_default, page_birthday, page_shopping,
                     page_project, page_s7, page_account, page_inventory_approve):
         websocket_api.async_register_command(hass, handler)

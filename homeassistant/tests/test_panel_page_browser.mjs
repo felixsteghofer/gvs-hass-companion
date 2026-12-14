@@ -117,6 +117,18 @@ try {
   await root.getByText('Default for new events',{exact:true}).waitFor();
   await root.getByText('Holidays',{exact:true}).waitFor();
   await root.locator('#calendars').getByText('read-only',{exact:false}).waitFor();
+  await root.locator('#add-birthday').click();
+  await calendarDialog.locator('ha-form').waitFor();
+  await setCalendar({name:'Lea',theme:'teddy'});
+  await calendarDialog.getByRole('button',{name:'Add',exact:true}).click();
+  await calendarDialog.waitFor({state:'detached'});
+  const birthdays=root.locator('#birthdays');
+  await birthdays.getByText('Teddy and balloons').waitFor();
+  await birthdays.getByText('Edit').click();
+  await setCalendar({theme:'fireworks'});
+  await calendarDialog.getByRole('button',{name:'Save',exact:true}).click();
+  await calendarDialog.waitFor({state:'detached'});
+  await birthdays.getByText('Fireworks').waitFor();
   // The default picker offers only calendars that accept events and can clear the default.
   const picker=root.locator('#default-select');
   assert.deepEqual(await picker.evaluate(e=>e.options.map(o=>o.label)),['None · the panel only shows events','Family']);

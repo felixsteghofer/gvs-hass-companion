@@ -643,6 +643,22 @@ occupancy for the current process. The approach simulation also works while
 the screensaver is enabled. Keep HA live and use interaction test mode for UI
 validation. These simulations do not verify physical sensor or backlight behavior.
 
+#### Birthday animations
+
+Open the panel’s **Calendar** tab in Home Assistant. Include the synced
+birthday calendar in **Calendars on the panel**. Under **Birthday animations**
+choose **Add birthday**, enter the full name after 🎂 and select **Fireworks**
+or **Teddy and balloons**. For an all-day event titled `🎂 Lea Müller`, enter
+`Lea Müller`. The screensaver shows “Lea hat Geburtstag!” on the start date
+in HA local time. Each panel profile has its own list, initially empty.
+
+HA matches whole names across the panel’s readable calendars, ignoring case
+and extra whitespace. Identical names share one setting. Only matching events
+carry a first name and animation to the panel. No calendar edits or description
+tags are needed. Changes apply on the next agenda fetch. Birthdays outside
+the three visible rows still count, and simultaneous greetings rotate every
+minute. Removing a setting leaves the calendar untouched.
+
 #### Adding a screensaver element
 
 `AmbientView` owns the refresh cycle and supplies one `AmbientFrame` per
