@@ -46,7 +46,17 @@ remount_system() {
         blockdev --setrw "$device" || return 1
     fi
     chmod 700 "$D/remount-system" || return 1
-    "$D/remount-system" "$mode" "$flags" || return 1
+    tries=0
+    while :; do
+        "$D/remount-system" "$mode" "$flags" && break
+        errno=$?
+        echo "remount /system $mode failed: errno=$errno" >&2
+        # The helper returns Linux errno. Only a busy read-only transition is transient.
+        [ "$mode" = ro ] && [ "$errno" = 16 ] && [ "$tries" -lt 5 ] || return 1
+        tries=$((tries+1))
+        sync
+        sleep 1
+    done
     if [ "$mode" = ro ] && [ -f "$D/system-block-was-ro" ]; then
         blockdev --setro "$device" || return 1
     fi
@@ -91,8 +101,15 @@ restore_markers() {
         fi
     done
 }
+# Routine APK upgrades need no system writes when both boot files are intact.
+# Check metadata too so a damaged installation still gets repaired.
+boot_file_matches() {
+    [ -f "$1" ] && [ ! -L "$1" ] && cmp -s "$1" "$2" &&
+        [ "$(stat -c '%u:%g:%a' "$1")" = "0:0:$3" ] &&
+        [ "$(ls -Z "$1" | cut -d' ' -f1)" = u:object_r:system_file:s0 ]
+}
 finish() {
-    if [ -f "$D/system-was-ro" ]; then
+    if [ -f "$D/system-was-ro" ] && [ ! -f "$D/system-untouched" ]; then
         remount_system ro || return 1
     fi
     rm -f "$BASE/active" "$BASE/maintenance"
@@ -122,17 +139,20 @@ recover() {
     # Reentrant: retained files are never consumed by recovery.
     stop_broker || return 1
     gvs || return 1
-    remount_system rw || return 1
-    for item in rc wrapper; do
-        [ "$item" = rc ] && target=$RC || target=$WRAPPER
-        if [ -f "$D/before-$item" ]; then
-            cp "$D/before-$item" "$target" || return 1
-        elif [ -f "$D/absent-$item" ]; then
-            rm -f "$target" || return 1
-        fi
-    done
-    [ ! -f "$RC" ] || chmod 644 "$RC"
-    [ ! -f "$WRAPPER" ] || chmod 755 "$WRAPPER"
+    # Old jobs lack this marker and must still follow the original rollback path.
+    if [ ! -f "$D/system-untouched" ]; then
+        remount_system rw || return 1
+        for item in rc wrapper; do
+            [ "$item" = rc ] && target=$RC || target=$WRAPPER
+            if [ -f "$D/before-$item" ]; then
+                cp "$D/before-$item" "$target" || return 1
+            elif [ -f "$D/absent-$item" ]; then
+                rm -f "$target" || return 1
+            fi
+        done
+        [ ! -f "$RC" ] || chmod 644 "$RC"
+        [ ! -f "$WRAPPER" ] || chmod 755 "$WRAPPER"
+    fi
     if [ -f "$D/before.apk" ]; then
         pm install -r -d "$D/before.apk" > "$D/rollback-install.log" 2>&1 || return 1
         grep -q '^Success' "$D/rollback-install.log" || return 1
@@ -199,10 +219,17 @@ if [ "$action" = install ] || [ "$action" = update ]; then
     fi
 fi
 trap 'status recovering; recover || status recovery_failed; exit 1' HUP INT TERM
-fail() { status recovering; recover || status recovery_failed; exit 1; }
+fail() { echo "Failed during $(cat "$D/status" 2>/dev/null)" >&2; status recovering; recover || status recovery_failed; exit 1; }
 status preparing
 system_options=$(sed -n 's/^[^ ]* \/system [^ ]* \([^ ]*\) .*/\1/p' /proc/mounts)
 case ",$system_options," in *,ro,*) touch "$D/system-was-ro" ;; esac
+# Decide before arming recovery. No system files can change on this path,
+# even if the app subsequently fails validation and rolls back.
+if { [ "$action" != install ] && [ "$action" != update ]; } ||
+   { boot_file_matches "$RC" "$D/dahoam-hardware.rc" 644 &&
+     boot_file_matches "$WRAPPER" "$D/dahoam-hardware.sh" 755; }; then
+    touch "$D/system-untouched" || { status failed; rmdir "$BASE/lock"; exit 1; }
+fi
 # Arm recovery before even the backup copy, so a killed preparer is reconcilable.
 echo "$job" > "$BASE/active.new" && chmod 644 "$BASE/active.new" && mv "$BASE/active.new" "$BASE/active" || fail
 nohup /system/bin/sh "$D/transaction.sh" watch "$job" $$ > "$D/watch.log" 2>&1 < /dev/null &
@@ -235,7 +262,7 @@ if [ -n "$apk" ]; then
     [ "$(sha256sum "$apk" | cut -d' ' -f1)" = "$(sha256sum "$D/before.apk.new" | cut -d' ' -f1)" ] || fail
     mv "$D/before.apk.new" "$D/before.apk" || fail
 fi
-if [ "$action" = install ] || [ "$action" = update ]; then
+if [ ! -f "$D/system-untouched" ]; then
     remount_system rw || fail
     cp "$D/dahoam-hardware.rc" "$RC.new" && chmod 644 "$RC.new" && mv "$RC.new" "$RC" || fail
     cp "$D/dahoam-hardware.sh" "$WRAPPER.new" && chmod 755 "$WRAPPER.new" && mv "$WRAPPER.new" "$WRAPPER" || fail

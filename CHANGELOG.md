@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- Keep the system partition read-only during app updates and rollback when
+  the two boot files already match. Retry busy read-only remounts after boot
+  file changes and log the failing phase and remount error for diagnosis.
+
 ## 0.1.83 — 2026-12-14
 
 _Panel app 0.1.83._

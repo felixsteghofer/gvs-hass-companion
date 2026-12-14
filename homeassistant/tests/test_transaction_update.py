@@ -21,7 +21,8 @@ cmd)
   esac ;;
 pm) case "$1" in install) echo Success ;; path) echo "package:$APK_PATH" ;; esac ;;
 sha256sum) /usr/bin/shasum -a 256 "$1" | sed 's/  .*//' ;;
-stat) echo 10050 ;;
+stat) case "$*" in *%u:%g:%a*) case "$*" in *.rc) echo 0:0:644 ;; *) echo 0:0:755 ;; esac ;; *) echo 10050 ;; esac ;;
+ls) echo "u:object_r:system_file:s0 $2" ;;
 blockdev) echo 0 ;;
 nohup) /bin/sleep 3 & ;;
 am)
@@ -29,7 +30,11 @@ am)
     mode=$(echo "$*" | sed 's/.*--ez interaction_test \([a-z]*\).*/\1/')
     printf '{"hardware_owned":true,"knx_live":true,"rotary_active":true,"backlight_ready":true,"interaction_test":%s,"knx_mock":false}' "$mode" > "$FILES_DIR/runtime-status.json" ;;
   esac ;;
-remount-system) exit 0 ;;
+remount-system)
+  if [ "$1" = ro ] && [ -n "$BUSY_ONCE" ] && [ ! -e "$BUSY_ONCE" ]; then
+    touch "$BUSY_ONCE"; exit 16
+  fi
+  exit 0 ;;
 df) if [ -n "$DF_FREE" ]; then echo "Filesystem 1K-blocks Used Available Use% Mounted"; echo "/dev/x 4829164 4488000 $DF_FREE 93% /data"; else /bin/df -k "$2"; fi ;;
 *) exit 0 ;;
 esac
@@ -40,7 +45,7 @@ def sandbox(tmp_path, before_home, test_policy=False):
     root = tmp_path / "panel"
     binary = root / "bin"; binary.mkdir(parents=True)
     for name in ("id", "getprop", "cmd", "pm", "am", "chown", "setprop", "sleep", "sha256sum", "stat", "restorecon",
-                 "blockdev", "nohup", "dumpsys", "df"):
+                 "blockdev", "nohup", "dumpsys", "df", "ls"):
         stub = binary / name; stub.write_text(STUB); stub.chmod(0o755)
     job = "d" * 32
     jobdir = root / f"data/local/dahoam-installer/jobs/{job}"; jobdir.mkdir(parents=True)
@@ -132,3 +137,33 @@ def test_update_stops_before_any_change_without_free_storage(tmp_path):
     installer = root / "data/local/dahoam-installer"
     assert not (installer / "active").exists() and not (installer / "lock").exists()
     assert (jobdir / "dahoam.apk").exists()
+
+@pytest.mark.parametrize("rollback", [False, True])
+def test_unchanged_boot_files_keep_system_read_only(tmp_path, rollback):
+    path, job, jobdir, files, root, env = sandbox(tmp_path, "org.example.dahoam/.MainActivity")
+    (root / "system/etc/init/dahoam-hardware.rc").write_bytes(b"rc")
+    (root / "system/bin/dahoam-hardware.sh").write_bytes(b"sh")
+    if rollback:
+        path.write_text(path.read_text().replace("ready || fail", "false || fail"))
+    run = subprocess.run(["sh", str(path), "update", job], env=env, capture_output=True, timeout=30)
+    assert run.returncode == int(rollback), run.stderr.decode()
+    assert (jobdir / "status").read_text().strip() == ("recovered" if rollback else "activated")
+    commands = (root / "commands").read_text()
+    assert "pm install -r" in commands
+    assert "remount-system" not in commands and "blockdev" not in commands
+    assert (files / "auth.enc").read_text() == "retained encrypted session"
+
+
+def test_changed_boot_files_retry_busy_read_only_remount(tmp_path):
+    path, job, jobdir, files, root, env = sandbox(tmp_path, "org.example.dahoam/.MainActivity")
+    (root / "system/etc/init/dahoam-hardware.rc").write_bytes(b"rc")
+    (root / "system/bin/dahoam-hardware.sh").write_bytes(b"old")
+    env["BUSY_ONCE"] = str(root / "busy")
+    run = subprocess.run(["sh", str(path), "update", job], env=env, capture_output=True, timeout=30)
+    assert run.returncode == 0, run.stderr.decode()
+    assert (jobdir / "status").read_text().strip() == "activated"
+    assert (root / "system/bin/dahoam-hardware.sh").read_bytes() == b"sh"
+    commands = (root / "commands").read_text()
+    assert commands.count("remount-system rw") == 1
+    assert commands.count("remount-system ro") == 2
+    assert "errno=16" in run.stderr.decode()

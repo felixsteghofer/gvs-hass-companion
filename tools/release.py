@@ -32,7 +32,9 @@ CHANGELOG = ROOT / 'CHANGELOG.md'
 RELEASES = ROOT / '.local/releases'
 BUILD = ROOT / '.local/dahoam/build'
 VENV_PYTHON = ROOT / '.local/companion/venv/bin/python'
-# Everything that ends up in the panel payload. A change here means a new app version.
+# The per-job transaction runs from the HA payload on every install. It is
+# never compiled into the APK or installed as a persistent boot file.
+TRANSACTION = 'apps/dahoam-native/deployment/transaction.sh'
 APP_PATHS = ['apps/dahoam-native']
 # Released content; never allowed to carry uncommitted changes.
 RELEASED_PATHS = [*APP_PATHS, 'homeassistant', 'CHANGELOG.md']
@@ -92,7 +94,7 @@ def bump(version):
 def app_for_release(version, previous, rebuild):
     """Build the APK for this release, or reuse the previous release's unchanged APK."""
     if previous and not rebuild:
-        changed = git('diff', '--name-only', previous, 'HEAD', '--', *APP_PATHS)
+        changed = git('diff', '--name-only', previous, 'HEAD', '--', *APP_PATHS, f':(exclude){TRANSACTION}')
         record = RELEASES / previous[1:] / 'app-version.json'
         apk = RELEASES / previous[1:] / 'dahoam.apk'
         if not changed and record.is_file() and apk.is_file():
