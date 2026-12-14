@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+## 0.1.85 — 2026-12-14
+
+_Panel app 0.1.85._
+
 - Preview a saved birthday animation on the selected panel from Home
   Assistant’s Calendar tab. One loop plays for 16 seconds or until dismissed.
 
