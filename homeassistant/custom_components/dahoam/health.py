@@ -1,9 +1,10 @@
 """Repair issues for problems that stop a panel from working as configured.
 
-Checks are read-only. They run when HA has started, when a profile's options or
+Checks are read-only. They run when HA starts, when KNX loads, when a profile's options or
 the shared ETS project change, and when an installer record changes.
 """
 from homeassistant.components import persistent_notification
+from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange, ConfigEntryState
 from homeassistant.core import callback
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.debounce import Debouncer
@@ -61,7 +62,7 @@ async def async_check_panel(hass, panel):
     for global_status, key in GLOBAL.items():
         if status == global_status:
             issue(hass, key, True, key)
-        elif status in {"ready", *S7}:
+        elif status in {"ready", *S7, "ets_project_missing"}:
             issue(hass, key, False, key)
     # A profile whose panel never connected has no module inventory to compare yet.
     commissioned = bool(panel.inventory)
@@ -112,12 +113,20 @@ def setup_panel_health(hass, panel):
         if entry_id == panel.entry.entry_id:
             hass.async_create_task(debouncer.async_call())
 
+    @callback
+    def knx_changed(change, entry):
+        # KNX can finish setup (or retry successfully) after the startup check.
+        if change is ConfigEntryChange.UPDATED and entry.domain == "knx" and entry.state is ConfigEntryState.LOADED:
+            debouncer.async_schedule_call()
+
+    unsubscribe_knx = async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, knx_changed)
     unsubscribe = async_dispatcher_connect(hass, SIGNAL, changed)
     cancel_start = async_at_started(hass, started)
     check_installations(hass)
 
     @callback
     def stop():
+        unsubscribe_knx()
         unsubscribe()
         cancel_start()
         debouncer.async_cancel()

@@ -7,6 +7,8 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- Recheck panel mappings when KNX finishes loading so a startup warning clears automatically.
+
 ## 0.1.85 — 2026-12-14
 
 _Panel app 0.1.85._

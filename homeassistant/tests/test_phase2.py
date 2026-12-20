@@ -1,16 +1,19 @@
 """Update entity, doorbell config entities and repair issues (synthetic data only)."""
+import asyncio
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange, ConfigEntryState
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 
 from custom_components.dahoam.const import DOMAIN
 from custom_components.dahoam.deployment import KEY
-from custom_components.dahoam.health import async_check_panel, check_installations
+from custom_components.dahoam.health import async_check_panel, check_installations, setup_panel_health
 from custom_components.dahoam.number import BellVolume
 from custom_components.dahoam.switch import BellEnabled
 from custom_components.dahoam.update import PanelAppUpdate
@@ -186,3 +189,42 @@ def test_every_issue_key_has_translated_text():
     used = set(re.findall(r'"(ets_project_missing|knx_not_loaded|s7_not_found|s7_device_ambiguous|approvals_invalid|installation_attention)"',
                           (root / "health.py").read_text()))
     assert used == set(strings) and all({"title", "description"} <= set(v) for v in strings.values())
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", ["ready", "ets_project_missing"])
+async def test_late_knx_load_rechecks_repair(tmp_path, status):
+    hass = await issue_hass(tmp_path)
+    panel = fake_panel()
+    hass.data[DOMAIN] = {"p": panel}
+
+    async def update(domain, state):
+        entry = SimpleNamespace(domain=domain, state=state)
+        async_dispatcher_send(hass, SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange.UPDATED, entry)
+        await hass.async_block_till_done()
+
+    try:
+        with patch("custom_components.dahoam.health.mapping_review", new_callable=AsyncMock) as review:
+            loaded = asyncio.Event()
+
+            async def resolved(*args):
+                loaded.set()
+                return {"status": status, "candidates": []}
+
+            review.return_value = {"status": "knx_not_loaded"}
+            await async_check_panel(hass, panel)
+            assert issues(hass) == {"knx_not_loaded": "knx_not_loaded"}
+            stop = setup_panel_health(hass, panel)
+            await update("mqtt", ConfigEntryState.LOADED)
+            await update("knx", ConfigEntryState.SETUP_RETRY)
+            assert review.await_count == 1
+            review.side_effect = resolved
+            await update("knx", ConfigEntryState.LOADED)
+            await asyncio.wait_for(loaded.wait(), timeout=8)
+            await hass.async_block_till_done()
+            assert review.await_count == 2
+            assert issues(hass) == ({} if status == "ready" else {status: status})
+            stop()
+            await update("knx", ConfigEntryState.LOADED)
+            assert review.await_count == 2
+    finally:
+        await hass.async_stop(force=True)
