@@ -3,6 +3,11 @@
 **Turn your GVS Smart Touch S7 wall panel into a Home Assistant touch panel —
 without giving up the KNX functions it already has.**
 
+![Living room dashboard with scene shortcuts, lights, blinds and media controls](docs/images/room.png)
+
+*Run a scene from the top row or tap a device for more controls. The panel
+interface is currently in German.*
+
 > This is an independent community project. It is not affiliated with, endorsed
 > by or supported by GVS or Home Assistant / Nabu Casa. Product names are used
 > only to describe compatibility. Modifying the panel is at your own risk.
@@ -34,6 +39,21 @@ Assistant integration that manages it:
   ambient LED ring, proximity wake, screen dimming and the local doorbell
   sound.
 - **Optional extras:** SIP intercom calls with door video and door release.
+
+| Lighting | Blinds |
+| --- | --- |
+| [![Lighting controls in dark mode with brightness buttons and a color temperature slider](docs/images/lighting.png)](docs/images/lighting.png) | [![Blind controls in light mode with a draggable window and slat presets](docs/images/blinds.png)](docs/images/blinds.png) |
+| Dim a group of lights or adjust their color temperature. | Drag the blind to set its height or turn the S7 knob in 5% steps. |
+| **Media player** | **Default screensaver** |
+| [![Living room player with playback, volume, source and Sonos favorites controls](docs/images/media.png)](docs/images/media.png) | [![Default screensaver with a clock, weather forecast and sample agenda](docs/images/screensaver-default.png)](docs/images/screensaver-default.png) |
+| Choose a source, play a Sonos favorite or turn the knob to adjust the volume. | Check the time, the forecast and how soon your next event starts. The preview uses sample data. |
+
+<details>
+<summary>Preview the optional Christmas animation on the screensaver</summary>
+
+![Christmas screensaver with decorated trees above the clock and sample agenda](docs/images/screensaver.png)
+
+</details>
 
 ### What you get in Home Assistant
 
@@ -67,21 +87,25 @@ changed. A failed install rolls back to the previous state on its own.
 - You need Home Assistant 2026.11 or newer and the panel on the same network.
 - The integration isn't in HACS yet; you build its archive from this
   repository (see [Build and validate](#build-and-validate)).
-- Panel screens are currently in German.
 
 ---
 
 The sections below are the detailed reference. This repository also retains the
 earlier NextFloor prototype and the S7 investigation behind it. Hosts ending in
 `.example.invalid` and example entity IDs are placeholders. Private keys, APKs,
-house plans, screenshots, captured configuration and recovery backups stay under
+house plans, private screenshots, captured configuration and recovery backups stay under
 ignored `.local/`; a clone does not include them.
 
 ## Configure a panel
 
 In Home Assistant, open **Settings → Devices & services → GVS Hass Companion →
 Configure → Open panel settings**, or use the link on the panel's device page.
-The panel page is the single configuration surface:
+The **Overview** tab tracks setup from installation through KNX mapping review.
+Select **Open** next to a task to go straight to its settings.
+
+![Home Assistant setup checklist for an example panel, including ETS import and KNX mapping review](docs/images/setup.png)
+
+The other tabs let you configure the panel:
 
 - **Show on panel:** entities, areas, floors, devices, labels, custom cards and
   calendars (HA calendars or ICS links; one HA calendar can be the default for

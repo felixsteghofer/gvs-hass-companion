@@ -37,3 +37,16 @@ the owner's owner-authorized S7 at panel.example.invalid and native app org.exam
   a separate host at secondary-ha.example.invalid hosts a different HA container.
 - Document observations versus inference and incomplete coverage. Existing GVS
   foreground self-launch remains unchanged. No remote publication without a request.
+
+## README screenshots
+
+- Whenever a change affects a screen shown in README.md, refresh every affected
+  screenshot in the same change. Check shared navigation, themes and labels
+  across all images. Update captions and alt text to match.
+- Keep raw captures and review copies under ignored `.local/`. Inspect each
+  image at full size and check its metadata. Generic room names are fine.
+  Use sample data for calendars and other personal content. Never expose
+  credentials, real network addresses, personal names, camera feeds or plans.
+- Show the owner the exact replacements before pushing. Only owner-approved
+  public documentation images may go in `docs/images/`. Link to those copies
+  from README.md and verify all images render without `.local/` before pushing.
