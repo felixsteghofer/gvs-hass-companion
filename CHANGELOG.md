@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+## 0.1.89 — 2026-12-23
+
+_Panel app 0.1.88 (unchanged)._
+
 - Keep the SIP tab connected when the panel also syncs a shopping list.
 
 ## 0.1.88 — 2026-12-23
