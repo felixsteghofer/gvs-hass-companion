@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+## 0.1.87 — 2026-12-23
+
+_Panel app 0.1.87._
+
 - The panel header now shows slow syncs, sync errors with a retry action and
   available panel app updates. Quick background syncs stay silent.
 
