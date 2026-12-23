@@ -358,7 +358,7 @@ public final class MainActivity extends SettingsScreens {
                 return prefs.night&&prefs.inNight(hour)?.05f:hour>=18?.15f:.35f;
             }
             public View ambientView(CalendarModel.Birthday preview) {
-                return new AmbientView(MainActivity.this, ha, this::panelTime, preview);
+                return new AmbientView(MainActivity.this, ha, this::panelTime, this::displayPrefs, preview);
             }
             public boolean mayBlank() {
                 return !modal&&hasWindowFocus()&&!keyboardShown();

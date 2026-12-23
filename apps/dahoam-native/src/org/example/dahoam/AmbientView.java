@@ -11,11 +11,13 @@ import java.util.function.Supplier;
 final class AmbientView extends View {
     private final Ha ha;
     private final Supplier<LocalDateTime> panelTime;
+    private final Supplier<DisplayPrefs> displayPrefs;
     private final AmbientLayout layout=new AmbientLayout();
     private final CalendarModel.Birthday preview;
     private final long started=SystemClock.uptimeMillis();
     private CalendarModel.Birthday active;
-    private AmbientBirthday birthday;
+    private AmbientHoliday holiday;
+    private AmbientCelebration celebration;
     private AmbientFrame frame;
     private CalendarModel model;
     private String source="";
@@ -23,10 +25,12 @@ final class AmbientView extends View {
     private boolean loading, failed;
     private final Runnable tick=this::refresh;
 
-    AmbientView(Context context, Ha ha, Supplier<LocalDateTime> panelTime, CalendarModel.Birthday preview) {
+    AmbientView(Context context, Ha ha, Supplier<LocalDateTime> panelTime,
+                Supplier<DisplayPrefs> displayPrefs, CalendarModel.Birthday preview) {
         super(context);
         this.ha=ha;
         this.preview=preview;
+        this.displayPrefs=displayPrefs;
         this.panelTime=panelTime;
         setBackground(new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.BL_TR,
@@ -80,10 +84,13 @@ final class AmbientView extends View {
         }
         LocalDateTime now=model==null?panelTime.get():LocalDateTime.now(model.zone).withSecond(0).withNano(0);
         CalendarModel.Birthday selected=preview!=null?preview:model==null?null:model.birthdayAt(now);
-        if (selected!=active) {
+        AmbientHoliday seasonal=selected==null?displayPrefs.get().holidayOn(now.toLocalDate()):null;
+        if (selected!=active || seasonal!=holiday) {
             active=selected;
-            birthday=active==null?null:new AmbientBirthday(active.name,
+            holiday=seasonal;
+            if (active!=null) celebration=new AmbientBirthday(active.name,
                     "teddy".equals(active.theme)?AmbientBirthday.Theme.TEDDY:AmbientBirthday.Theme.FIREWORKS);
+            else celebration=holiday==null?null:new AmbientSeason(holiday,now.getYear());
         }
         String tomorrow=ha.ambientForecast.get(ha,today.plusDays(1),zone,elapsed,this::refresh);
         frame=new AmbientFrame(now,model,failed,ha.ambientForecast.current(ha,elapsed,this::refresh),tomorrow);
@@ -98,8 +105,8 @@ final class AmbientView extends View {
         canvas.scale(scale,scale);
         int minute=frame.now.getMinute();
         canvas.translate((minute/5%3-1)*5,(minute/15%3-1)*4);
-        if (birthday!=null) {
-            birthday.draw(canvas,SystemClock.uptimeMillis()-started);
+        if (celebration!=null) {
+            celebration.draw(canvas,SystemClock.uptimeMillis()-started);
             if (isShown()) postInvalidateDelayed(40);
         }
         layout.draw(canvas,frame);

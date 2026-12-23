@@ -5,6 +5,19 @@ profile per panel, selected registry/state streaming and ETS mapping review.
 
 Release notes from 0.1.45 on are in [CHANGELOG.md](../CHANGELOG.md).
 
+## Holiday screensaver animations
+
+On the panel’s Home Assistant device page, open **Configuration** and enable
+**Presence screensaver**. Separate switches control the Christmas, New Year’s
+Eve, New Year’s Day and Easter animations. All four default to on. Each panel
+remembers its own choices. The switches are unavailable until the updated
+panel app connects and reports its settings.
+
+Christmas runs December 24–26, New Year’s Eve on December 31, New Year’s Day
+on January 1 and Easter on Easter Sunday and Monday. Birthday greetings and
+previews take priority. Switching off a holiday leaves the regular screensaver
+in place.
+
 ## Overview text layout (0.1.44)
 
 Overview cards keep their label, value and details on separate lines. The generic

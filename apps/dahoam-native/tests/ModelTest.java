@@ -126,6 +126,7 @@ public final class ModelTest {
         MowerTest.run();
         CalendarTest.run();
         AmbientWeatherTest.run();
+        AmbientHolidayTest.run();
         ShoppingTest.run();
         EventDraftTest.run();
         KnxClimateTest.run();

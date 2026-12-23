@@ -16,6 +16,8 @@ from custom_components.dahoam.switch import SettingSwitch
 from test_runtime import Connection
 
 REPORT = {"display.screensaver": False, "display.timeout_seconds": 0, "display.wake_on_approach": True, "display.sensitivity": "normal",
+          "display.holiday_christmas": True, "display.holiday_easter": True,
+          "display.holiday_new_year_eve": True, "display.holiday_new_year": True,
           "appearance.dark_mode": False, "appearance.ui_scale": 125, "rotary.reverse": False, "rotary.counts_per_step": 1, "rotary.step_multiplier": 1,
           "lighting.indicators": False, "lighting.ambient": False, "lighting.follow_state": True, "lighting.night": True,
           "lighting.brightness": 20, "lighting.night_brightness": 5, "lighting.standby_brightness": 2,
@@ -96,6 +98,27 @@ async def test_no_nudge_without_a_synced_session_and_unavailable_when_offline(tm
         assert connection.events == []
         panel._sessions.clear()
         assert not panel.settings.available
+    finally:
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
+async def test_holiday_switches_are_independent_and_require_panel_support(tmp_path):
+    hass = HomeAssistant(str(tmp_path))
+    try:
+        panel, connection = setup(hass)
+        switches = {k: SettingSwitch(panel, k) for k in REPORT if k.startswith("display.holiday_")}
+        panel.settings.report(connection, 7, {"display.screensaver": True})
+        assert len(switches) == 4 and all(not s.available for s in switches.values())
+        panel.settings.report(connection, 7, REPORT)
+        for key, switch in switches.items():
+            assert switch.available and switch.is_on
+            await switch.async_turn_off()
+            assert panel.settings.report(connection, 7, REPORT) == {key: False}
+            assert panel.settings.report(connection, 7, {**REPORT, key: False}) == {}
+            assert not switch.is_on and all(s.is_on for k, s in switches.items() if k != key)
+            await switch.async_turn_on()
+            assert panel.settings.report(connection, 7, REPORT) == {}
     finally:
         await hass.async_stop(force=True)
 

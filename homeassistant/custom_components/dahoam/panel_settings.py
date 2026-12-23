@@ -34,6 +34,10 @@ UI_SCALES = {100: "100 %", 115: "115 %", 125: "125 % (default)", 140: "140 %"}
 # select -> {value: label}.
 SETTINGS = {
     "display.screensaver": ("switch", "Presence screensaver", "mdi:calendar-clock", None),
+    "display.holiday_christmas": ("switch", "Christmas screensaver animation", "mdi:pine-tree", None),
+    "display.holiday_new_year_eve": ("switch", "New Year’s Eve screensaver animation", "mdi:firework", None),
+    "display.holiday_new_year": ("switch", "New Year’s Day screensaver animation", "mdi:firework", None),
+    "display.holiday_easter": ("switch", "Easter screensaver animation", "mdi:egg-easter", None),
     "display.timeout_seconds": ("select", "Screen timeout", "mdi:timer-outline", TIMEOUTS),
     "display.wake_on_approach": ("switch", "Wake on approach", "mdi:motion-sensor", None),
     "display.sensitivity": ("select", "Approach sensitivity", "mdi:signal-distance-variant", SENSITIVITY),

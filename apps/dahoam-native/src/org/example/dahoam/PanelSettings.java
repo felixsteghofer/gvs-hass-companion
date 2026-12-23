@@ -31,6 +31,10 @@ final class PanelSettings {
 
     static final List<Key> KEYS=Arrays.asList(
             new Key("display.screensaver", "display", "screensaver", "bool", false),
+            new Key("display.holiday_christmas", "display", AmbientHoliday.CHRISTMAS.field, "bool", true),
+            new Key("display.holiday_new_year_eve", "display", AmbientHoliday.NEW_YEAR_EVE.field, "bool", true),
+            new Key("display.holiday_new_year", "display", AmbientHoliday.NEW_YEAR.field, "bool", true),
+            new Key("display.holiday_easter", "display", AmbientHoliday.EASTER.field, "bool", true),
             new Key("display.timeout_seconds", "display", "timeout_seconds", "int", 0),
             new Key("display.wake_on_approach", "display", "wake_on_approach", "bool", true),
             new Key("display.sensitivity", "display", "sensitivity", "string", "normal"),

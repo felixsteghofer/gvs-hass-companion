@@ -211,7 +211,7 @@ final class DisplayController implements SensorEventListener {
         preview=birthday;
         ambient=true;
         showAgenda();
-        handler.postDelayed(previewEnd,AmbientBirthday.PERIOD_MS);
+        handler.postDelayed(previewEnd,AmbientCelebration.PERIOD_MS);
         return true;
     }
 

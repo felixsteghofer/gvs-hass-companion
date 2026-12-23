@@ -673,6 +673,26 @@ The preview uses the live clock, weather and agenda. It does not create an
 event, change proximity settings or queue anything for an offline panel.
 The panel app must support previews and be in the foreground.
 
+#### Holiday animations
+
+On the panel’s Home Assistant device page, open **Configuration** and enable
+**Presence screensaver**. Separate switches control the Christmas, New Year’s
+Eve, New Year’s Day and Easter animations. All four default to on. Each panel
+remembers its own choices. The switches are unavailable until the updated
+panel app connects and reports its settings.
+
+When the screensaver is enabled, the displayed local date automatically selects
+a 16-second loop. No holiday calendar or network request is needed.
+
+- **December 24–26** brings falling snow and Christmas trees with twinkling lights.
+- **December 31 and January 1** show fireworks and the new year in gold.
+  “Guten Rutsch ins Jahr” changes to “Frohes neues Jahr” at midnight.
+- **Easter Sunday and Easter Monday** show a hopping bunny, painted eggs and
+  swaying flowers. The dates follow the Gregorian calendar.
+
+A configured birthday or an active birthday preview takes priority. The clock,
+weather and agenda keep their usual positions.
+
 #### Adding a screensaver element
 
 `AmbientView` owns the refresh cycle and supplies one `AmbientFrame` per
