@@ -94,6 +94,9 @@ try {
   await root.getByRole('tab',{name:'Calendar'}).click();
   await page.waitForURL(`**/dahoam/${session.entry_id}/calendar`);
   await root.getByText('No calendars yet').waitFor();
+  const holidays=root.locator('#holidays');
+  assert.equal(await holidays.locator('ha-switch').count(),4);
+  assert.ok(await holidays.locator('ha-switch').evaluateAll(nodes=>nodes.every(el=>el.disabled)));
   const calendarDialog=root.locator('ha-dialog');
   const setCalendar=value=>calendarDialog.locator('ha-form').evaluate((e,value)=>e.dispatchEvent(new CustomEvent('value-changed',{
     detail:{value:{...e.data,...value}},bubbles:true,composed:true})),value);
@@ -295,13 +298,22 @@ try {
   await page.evaluate(({profile_id,token})=>new Promise((resolve,reject)=>{
     const socket=new WebSocket('ws://'+location.host+'/api/websocket');
     const send=message=>socket.send(JSON.stringify(message));
+    const values={'display.screensaver':true,birthday_preview:true,sip_editor:true,
+      'display.holiday_christmas':true,'display.holiday_new_year_eve':true,
+      'display.holiday_new_year':false,'display.holiday_easter':true};
     const timeout=setTimeout(()=>{socket.close();reject(Error('Preview setup timed out'));},5000);
     socket.onmessage=event=>{
       const data=JSON.parse(event.data);
       if(data.type==='auth_required') send({type:'auth',access_token:token});
       if(data.type==='auth_ok') send({type:'dahoam/subscribe',id:1,profile_id});
       if(data.event?.kind==='snapshot') send({type:'dahoam/settings/sync',id:2,profile_id,subscription:1,
-        values:{'display.screensaver':false,birthday_preview:true,sip_editor:true}});
+        values});
+      if(data.event?.kind==='settings') send({type:'dahoam/settings/sync',id:7,profile_id,subscription:1,values});
+      if(data.type==='result'&&data.id===7) {
+        window.holidayChange=data.result.desired;
+        Object.assign(values,data.result.desired);
+        send({type:'dahoam/settings/sync',id:8,profile_id,subscription:1,values});
+      }
       if(data.type==='result'&&data.id===2&&data.success) send({type:'dahoam/shopping/watch',id:3,profile_id,subscription:1});
       if(data.type==='result'&&data.id===3&&data.success) {clearTimeout(timeout);resolve();}
       if(data.event?.kind==='birthday_preview') {
@@ -318,14 +330,22 @@ try {
           if(config.accounts[0].domain!=='sip.example.invalid'||config.accounts[0].password!=='synthetic') throw Error('Wrong SIP draft');
           result.accounts[0]={...account,domain:config.accounts[0].domain,has_password:true};
         }
-        send({type:'dahoam/sip/result',id:config?6:5,profile_id,subscription:1,request,result});
+        send({type:'dahoam/sip/result',id:config?10:9,profile_id,subscription:1,request,result});
       }
-      if(data.type==='result'&&data.id===6) socket.close();
+      if(data.type==='result'&&data.id===10) socket.close();
     };
   }),{profile_id:session.entry_id,token:session.panel_token});
   await birthdays.getByRole('button',{name:'Preview',exact:true}).click();
   await root.getByRole('status').filter({hasText:'Birthday preview started on the panel.'}).waitFor();
   await page.screenshot({path:output+'/birthday-preview.png'});
+  const switches=holidays.locator('ha-switch');
+  assert.deepEqual(await switches.evaluateAll(nodes=>nodes.map(el=>el.checked)),[true,true,false,true]);
+  await holidays.locator('[data-holiday="new_year_eve"]').click();
+  await page.waitForFunction(()=>window.holidayChange);
+  assert.deepEqual(await page.evaluate(()=>window.holidayChange),{'display.holiday_new_year_eve':false});
+  await root.evaluate(el=>el.refresh());
+  assert.deepEqual(await switches.evaluateAll(nodes=>nodes.map(el=>el.checked)),[true,false,false,true]);
+  await holidays.screenshot({path:output+'/holiday-settings.png'});
   await root.getByRole('tab',{name:'SIP',exact:true}).click();
   const sip=root.locator('dahoam-sip-workspace');
   await sip.locator('ha-input[aria-label="Domain or registrar"] input').first().fill('sip.example.invalid');

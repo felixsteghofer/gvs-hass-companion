@@ -675,11 +675,11 @@ The panel app must support previews and be in the foreground.
 
 #### Holiday animations
 
-On the panel’s Home Assistant device page, open **Configuration** and enable
-**Presence screensaver**. Separate switches control the Christmas, New Year’s
-Eve, New Year’s Day and Easter animations. All four default to on. Each panel
-remembers its own choices. The switches are unavailable until the updated
-panel app connects and reports its settings.
+Open **Calendar → Holiday animations** below **Birthday animations** on the
+Home Assistant panel page. Choose Christmas, New Year’s Eve, New Year’s Day
+and Easter independently. All four default to on. The connected panel stores
+your choices and needs app 0.1.90 or later. The main **Presence screensaver**
+switch remains on the device page.
 
 When the screensaver is enabled, the displayed local date automatically selects
 a 16-second loop. No holiday calendar or network request is needed.

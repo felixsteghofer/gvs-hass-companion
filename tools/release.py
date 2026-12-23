@@ -94,7 +94,8 @@ def bump(version):
 def app_for_release(version, previous, rebuild):
     """Build the APK for this release, or reuse the previous release's unchanged APK."""
     if previous and not rebuild:
-        changed = git('diff', '--name-only', previous, 'HEAD', '--', *APP_PATHS, f':(exclude){TRANSACTION}')
+        changed = git('diff', '--name-only', previous, 'HEAD', '--', *APP_PATHS, f':(exclude){TRANSACTION}',
+                      ':(exclude)apps/dahoam-native/README.md')
         record = RELEASES / previous[1:] / 'app-version.json'
         apk = RELEASES / previous[1:] / 'dahoam.apk'
         if not changed and record.is_file() and apk.is_file():

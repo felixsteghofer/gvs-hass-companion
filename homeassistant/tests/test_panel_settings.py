@@ -9,7 +9,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.dahoam import Panel
 from custom_components.dahoam.const import DOMAIN
-from custom_components.dahoam.panel_settings import MAX_MISSES, SETTINGS, settings_sync, valid
+from custom_components.dahoam.panel_settings import HOLIDAY_KEYS, MAX_MISSES, SETTINGS, settings_sync, valid
 from custom_components.dahoam.number import SettingNumber
 from custom_components.dahoam.select import SettingSelect
 from custom_components.dahoam.switch import SettingSwitch
@@ -28,7 +28,7 @@ def test_the_mirrored_keys_match_the_panel_app():
     import re
     from pathlib import Path
     java = (Path(__file__).resolve().parents[2] / "apps/dahoam-native/src/org/example/dahoam/PanelSettings.java").read_text()
-    assert set(re.findall(r'new Key\("([a-z_.]+)"', java)) == set(SETTINGS) == set(REPORT)
+    assert set(re.findall(r'new Key\("([a-z_.]+)"', java)) == set(SETTINGS) | HOLIDAY_KEYS == set(REPORT)
 
 
 @pytest.mark.parametrize("key,value,ok", [
@@ -103,22 +103,27 @@ async def test_no_nudge_without_a_synced_session_and_unavailable_when_offline(tm
 
 
 @pytest.mark.asyncio
-async def test_holiday_switches_are_independent_and_require_panel_support(tmp_path):
+async def test_calendar_holidays_are_independent_and_require_panel_support(tmp_path):
+    from custom_components.dahoam.panel_page import PageError, page_holiday
+    from custom_components.dahoam.settings_entities import keys
+
     hass = HomeAssistant(str(tmp_path))
     try:
         panel, connection = setup(hass)
-        switches = {k: SettingSwitch(panel, k) for k in REPORT if k.startswith("display.holiday_")}
+        assert not HOLIDAY_KEYS.intersection(keys("switch"))
         panel.settings.report(connection, 7, {"display.screensaver": True})
-        assert len(switches) == 4 and all(not s.available for s in switches.values())
+        with pytest.raises(PageError):
+            await page_holiday.handler(hass, panel, {"holiday": "christmas", "enabled": False})
         panel.settings.report(connection, 7, REPORT)
-        for key, switch in switches.items():
-            assert switch.available and switch.is_on
-            await switch.async_turn_off()
-            assert panel.settings.report(connection, 7, REPORT) == {key: False}
-            assert panel.settings.report(connection, 7, {**REPORT, key: False}) == {}
-            assert not switch.is_on and all(s.is_on for k, s in switches.items() if k != key)
-            await switch.async_turn_on()
-            assert panel.settings.report(connection, 7, REPORT) == {}
+        with patch("custom_components.dahoam.panel_page.overview"):
+            for key in HOLIDAY_KEYS:
+                assert not valid(key, 1)
+                await page_holiday.handler(hass, panel, {"holiday": key.removeprefix("display.holiday_"), "enabled": False})
+                assert panel.settings.report(connection, 7, REPORT) == {key: False}
+                assert panel.settings.report(connection, 7, {**REPORT, key: False}) == {}
+                assert panel.settings.value(key) is False
+                assert all(panel.settings.value(k) for k in HOLIDAY_KEYS - {key})
+                panel.settings.report(connection, 7, REPORT)
     finally:
         await hass.async_stop(force=True)
 

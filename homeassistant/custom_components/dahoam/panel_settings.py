@@ -30,14 +30,14 @@ TIMEOUTS = {0: "Never", 30: "30 seconds", 60: "1 minute", 120: "2 minutes", 300:
 SENSITIVITY = {"low": "Low", "normal": "Normal", "high": "High"}
 UI_SCALES = {100: "100 %", 115: "115 %", 125: "125 % (default)", 140: "140 %"}
 
+# These booleans use the same panel sync but are edited only on the Calendar tab.
+HOLIDAYS = ("christmas", "new_year_eve", "new_year", "easter")
+HOLIDAY_KEYS = {f"display.holiday_{name}" for name in HOLIDAYS}
+
 # key: (platform, name, icon, spec). spec: switch -> None; number -> (min, max, step, unit);
 # select -> {value: label}.
 SETTINGS = {
     "display.screensaver": ("switch", "Presence screensaver", "mdi:calendar-clock", None),
-    "display.holiday_christmas": ("switch", "Christmas screensaver animation", "mdi:pine-tree", None),
-    "display.holiday_new_year_eve": ("switch", "New Year’s Eve screensaver animation", "mdi:firework", None),
-    "display.holiday_new_year": ("switch", "New Year’s Day screensaver animation", "mdi:firework", None),
-    "display.holiday_easter": ("switch", "Easter screensaver animation", "mdi:egg-easter", None),
     "display.timeout_seconds": ("select", "Screen timeout", "mdi:timer-outline", TIMEOUTS),
     "display.wake_on_approach": ("switch", "Wake on approach", "mdi:motion-sensor", None),
     "display.sensitivity": ("select", "Approach sensitivity", "mdi:signal-distance-variant", SENSITIVITY),
@@ -64,6 +64,8 @@ def settings_signal(entry_id):
 
 def valid(key, value):
     """True if ``value`` is acceptable for ``key`` (the panel validates again)."""
+    if key in HOLIDAY_KEYS:
+        return isinstance(value, bool)
     if key not in SETTINGS:
         return False
     platform, _, _, spec = SETTINGS[key]
@@ -109,7 +111,7 @@ class PanelSettings:
     @callback
     def report(self, connection, subscription, values, *, preview=False):
         """Store reported values; settle or retire pending changes; return what HA still wants."""
-        clean = {k: v for k, v in values.items() if k in SETTINGS}
+        clean = {k: v for k, v in values.items() if k in SETTINGS or k in HOLIDAY_KEYS}
         self.reported = clean
         self.seen = time.monotonic()
         if self.session != (connection, subscription):

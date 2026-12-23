@@ -49,7 +49,13 @@ async def main():
     report['knx_objects'][0].update(receive_addresses=[513],fingerprint='f'*64)
    mapping_workspace.mapping_review=AsyncMock(return_value=report)
    entry=ConfigEntry(version=1,minor_version=2,domain='dahoam',title='Hall panel',data={'user_id':panel_user.id},options=dict(fake.entry.options,user_id=panel_user.id,sync_targets={'entity_id':['light.test','light.partial','light.saved']},),source='user',unique_id=None,discovery_keys={},subentries_data=[{'data':{'id':'living','type':'room_lighting','name':'Living lights','room':'living','favorite':True,'scene_on':'scene.on','scene_off':'scene.off','areas':['living']},'subentry_type':'card','title':'Living lights','unique_id':'living'}])
+   # Simulate a renamed 0.1.90 holiday switch. Its value lives on the panel.
+   registry=er.async_get(hass)
+   legacy=registry.async_get_or_create('switch','dahoam',f'{entry.entry_id}_setting_display_holiday_christmas',
+                                       suggested_object_id='renamed_animation')
    await hass.config_entries.async_add(entry)
+   assert registry.async_get(legacy.entity_id) is None
+   assert registry.async_get_entity_id('switch','dahoam',f'{entry.entry_id}_setting_display_screensaver')
    panel=hass.data['dahoam'][entry.entry_id];panel.inventory=fake.inventory
    # Real HA migrated a 0.1.30 (1.2) card subentry back into options with its ID.
    assert entry.minor_version==3 and not entry.subentries and [c['id'] for c in entry.options['cards']]==['living']

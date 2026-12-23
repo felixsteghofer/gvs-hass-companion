@@ -12,7 +12,7 @@ the panel app it bundles. Releases are tagged `v<version>` (SemVer `X.Y.Z`).
   APK version themselves, so the integration version is the only one they choose.
 - **The panel app keeps the version of the release that last changed it.**
   `tools/release.py` rebuilds the APK only when `apps/dahoam-native` changed since
-  the previous tag, excluding the per-job installer `deployment/transaction.sh`.
+  the previous tag, excluding its README and the per-job installer `deployment/transaction.sh`.
   HA ships that script directly on each installation. A change to that script
   alone reuses the previous release's APK, as do integration-only changes.
   An integration-only release therefore doesn't offer a pointless panel update.

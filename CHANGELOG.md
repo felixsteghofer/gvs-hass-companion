@@ -7,6 +7,11 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- Move the four holiday animation controls from device Configuration to the
+  Calendar tab below Birthday animations. Panel preferences are preserved.
+  The four holiday switch entities are removed. Presence screensaver stays
+  on the device page.
+
 ## 0.1.90 — 2026-12-23
 
 _Panel app 0.1.90._

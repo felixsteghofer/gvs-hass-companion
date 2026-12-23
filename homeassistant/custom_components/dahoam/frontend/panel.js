@@ -15,6 +15,12 @@ const ago = (iso) => {
   const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
   return s < 90 ? "just now" : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 129600 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`;
 };
+const HOLIDAYS = [
+  ["christmas", "Christmas", "December 24–26"],
+  ["new_year_eve", "New Year’s Eve", "December 31"],
+  ["new_year", "New Year’s Day", "January 1"],
+  ["easter", "Easter", "Easter Sunday and Monday"],
+];
 const HOME_LABELS = {active: "Panel app selected as Home", test: "Installed for preview", gvs: "GVS app selected as Home"};
 const COMMAND_LABELS = {test: "Test mode · commands suppressed", normal: "Normal mode", unknown: "Command mode unavailable"};
 const RECEIVER_LABELS = {audio: "Audio", leds: "LEDs", camera: "Camera", bell: "Doorbell"};
@@ -121,7 +127,7 @@ class DahoamPanel extends HTMLElement {
   }
   async refresh() {
     if (this._hass && !this.profile && this.started) { await this.loadList(); return; }
-    if (!this._hass || !this.profile || this.loading || this.editingCard || this.editingCalendar || this.draftTargets) return;
+    if (!this._hass || !this.profile || this.loading || this.savingHoliday || this.editingCard || this.editingCalendar || this.draftTargets) return;
     this.loading = true;
     try { this.state = await this._hass.callWS({type: "dahoam/page/get", profile_id: this.profile}); this.loadError = ""; }
     catch (error) { this.loadError = error.message || String(error); }
@@ -300,7 +306,19 @@ class DahoamPanel extends HTMLElement {
         <div class="card"><h2>New events from the panel</h2><p class="muted">The panel’s <strong>Neuer Termin</strong> button adds events to this calendar. Only Home Assistant calendars that accept new events can be chosen; ICS links are read-only.</p><div id="calendar-default"></div></div>
         <div class="card"><div class="row"><div><h2>Birthday animations</h2>
           <p class="muted intro">The screensaver celebrates listed names on all-day events like <strong>🎂 Lea</strong>.<br>Preview plays on this panel for 16 seconds. Touch the screen to stop it.</p></div>
-          <ha-button appearance="accent" id="add-birthday">Add birthday</ha-button></div><div id="birthdays"></div></div>`;
+          <ha-button appearance="accent" id="add-birthday">Add birthday</ha-button></div><div id="birthdays"></div></div>
+        <div class="card" id="holidays"><h2>Holiday animations</h2>
+          <p class="muted intro">Choose which animations the screensaver shows on this panel. Birthdays take priority.</p>
+          <ul class="list">${HOLIDAYS.map(([id, name, dates]) => `<li><div><strong>${name}</strong><small>${dates}</small></div>
+            <ha-switch data-holiday="${id}" aria-label="${name}"></ha-switch></li>`).join("")}</ul>
+          <p class="muted" role="status" id="holiday-status"></p></div>`;
+      root.querySelectorAll("[data-holiday]").forEach(toggle => toggle.onchange = async () => {
+        this.savingHoliday = true;
+        root.querySelectorAll("[data-holiday]").forEach(el => el.disabled = true);
+        await this.call("dahoam/page/holiday", {holiday: toggle.dataset.holiday, enabled: toggle.checked});
+        this.savingHoliday = false;
+        this.render();
+      });
       root.querySelector("#add-birthday").onclick = () => this.editBirthday();
       root.querySelector("#add-calendar").onclick = () => {
         const used = new Set(this.state.calendars.map((c) => c.color));
@@ -345,6 +363,19 @@ class DahoamPanel extends HTMLElement {
           this.call("dahoam/page/birthday", {previous, remove: true, message: "Animation removed."});
       });
     }
+    const available = s.panel_settings?.available;
+    const status = root.querySelector("#holiday-status");
+    status.textContent = !s.connected ? "Connect the panel to edit holiday animations."
+      : !available ? "Waiting for panel settings…"
+      : !HOLIDAYS.every(([id]) => typeof s.holidays?.[id] === "boolean") ? "Update the panel app to 0.1.90 or later to edit holiday animations."
+      : s.holidays_pending ? "Waiting for the panel to confirm the change…"
+      : s.screensaver === false ? "Enable Presence screensaver on the device page to see these animations." : "";
+    status.hidden = !status.textContent;
+    root.querySelectorAll("[data-holiday]").forEach(toggle => {
+      const value = s.holidays?.[toggle.dataset.holiday];
+      toggle.checked = value === true;
+      toggle.disabled = !!this.savingHoliday || !available || typeof value !== "boolean";
+    });
     this.renderCalendarDefault(root.querySelector("#calendar-default"), list);
   }
   renderCalendarDefault(box, list) {
@@ -694,6 +725,7 @@ class DahoamPanel extends HTMLElement {
       #inventory li{overflow-wrap:anywhere}
       a.panel-row{display:block;text-decoration:none;color:inherit}a.panel-row:hover{border-color:var(--accent)}a.panel-row .row .muted strong{color:var(--primary-text-color);font-weight:500}
       @media (max-width:870px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.grid.two{grid-template-columns:1fr}}
+      #holidays li{flex-direction:row;align-items:center}
       @media (max-width:520px){.grid{grid-template-columns:1fr}ul.list li{flex-direction:column;align-items:flex-start}}
 
 ha-input,ha-select{display:block;width:100%;min-width:0}ha-button{max-width:100%}ha-alert{margin-block:16px}header{border-bottom:1px solid var(--divider-color)}.actions{flex-wrap:wrap}

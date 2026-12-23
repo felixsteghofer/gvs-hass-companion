@@ -19,6 +19,7 @@ from .const import DOMAIN
 from .deployment import KEY as DEPLOYMENT
 from .knx import async_s7_detection
 from .mapping_workspace import VERSION, WorkspaceError, prepare, view
+from .panel_settings import HOLIDAYS, HOLIDAY_KEYS
 from .review_ui import STATUS_HELP
 from .sip import exchange
 from .selection import normalize_target
@@ -174,6 +175,10 @@ async def overview(hass, panel):
         "entities": len(snapshot["entities"]), "controls": len(snapshot["controls"]),
         "sync_targets": entry.options.get("sync_targets", {}), "cards": entry_cards(entry),
         "birthdays": entry_birthdays(entry),
+        "holidays": {name: panel.settings.value(f"display.holiday_{name}") for name in HOLIDAYS
+                     if f"display.holiday_{name}" in panel.settings.reported},
+        "holidays_pending": bool(HOLIDAY_KEYS.intersection(panel.settings.pending)),
+        "screensaver": panel.settings.value("display.screensaver"),
         "calendars": [describe(hass, source, entry.options.get("default_calendar")) for source in entry_calendars(entry)],
         "shopping": describe_shopping(hass, entry),
         "deployment": {k: dep.get(k) for k in ("status", "mode", "running", "app_installed", "app_sha256", "bundled_app",
@@ -258,6 +263,19 @@ async def page_card_delete(hass, panel, msg):
         raise PageError("This card no longer exists. Reload the page.")
     options["cards"] = [c for c in cards if c["id"] != msg["card_id"]]
     write(hass, panel, options)
+    return await overview(hass, panel)
+
+
+@command({vol.Required("type"): "dahoam/page/holiday", vol.Required("profile_id"): str,
+          vol.Required("holiday"): vol.In(HOLIDAYS), vol.Required("enabled"): bool})
+async def page_holiday(hass, panel, msg):
+    key = f"display.holiday_{msg['holiday']}"
+    if not panel.settings.available or key not in panel.settings.reported:
+        raise PageError("Connect a panel running app 0.1.90 or later to change holiday animations.")
+    try:
+        panel.settings.request(key, msg["enabled"])
+    except ValueError as error:
+        raise PageError(str(error)) from None
     return await overview(hass, panel)
 
 
@@ -473,6 +491,6 @@ async def async_register_page(hass):
     await panel_custom.async_register_panel(hass, frontend_url_path=URL_PATH, webcomponent_name="dahoam-panel",
                                             module_url=f"/dahoam/panel.js?v={VERSION}", require_admin=True,
                                             config={"version": VERSION})
-    for handler in (page_list, page_get, page_sip, page_targets, page_card, page_card_delete, page_calendar, page_calendar_delete, page_calendar_default, page_birthday, page_birthday_preview, page_shopping,
+    for handler in (page_list, page_get, page_sip, page_targets, page_card, page_card_delete, page_calendar, page_calendar_delete, page_calendar_default, page_birthday, page_birthday_preview, page_holiday, page_shopping,
                     page_project, page_s7, page_account, page_inventory_approve):
         websocket_api.async_register_command(hass, handler)
