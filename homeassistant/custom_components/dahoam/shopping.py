@@ -205,6 +205,8 @@ def shopping_watch(hass, connection, msg):
         stop()
         cancel()
 
+    # Preserve the original stream's identity when wrapping its cancellation handler.
+    stop_all.sip_panel = getattr(cancel, "sip_panel", None)
     connection.subscriptions[subscription] = stop_all
     connection.send_result(msg["id"])
     if entity is not None:

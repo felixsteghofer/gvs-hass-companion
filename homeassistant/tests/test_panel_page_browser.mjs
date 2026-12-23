@@ -302,10 +302,11 @@ try {
       if(data.type==='auth_ok') send({type:'dahoam/subscribe',id:1,profile_id});
       if(data.event?.kind==='snapshot') send({type:'dahoam/settings/sync',id:2,profile_id,subscription:1,
         values:{'display.screensaver':false,birthday_preview:true,sip_editor:true}});
-      if(data.type==='result'&&data.id===2&&data.success) {clearTimeout(timeout);resolve();}
+      if(data.type==='result'&&data.id===2&&data.success) send({type:'dahoam/shopping/watch',id:3,profile_id,subscription:1});
+      if(data.type==='result'&&data.id===3&&data.success) {clearTimeout(timeout);resolve();}
       if(data.event?.kind==='birthday_preview') {
         const {request,name,theme}=data.event;
-        send({type:'dahoam/birthday/result',id:3,profile_id,subscription:1,request,
+        send({type:'dahoam/birthday/result',id:4,profile_id,subscription:1,request,
           shown:name==='Lea'&&theme==='fireworks'&&data.id===1});
       }
       if(data.event?.kind==='sip') {
@@ -317,9 +318,9 @@ try {
           if(config.accounts[0].domain!=='sip.example.invalid'||config.accounts[0].password!=='synthetic') throw Error('Wrong SIP draft');
           result.accounts[0]={...account,domain:config.accounts[0].domain,has_password:true};
         }
-        send({type:'dahoam/sip/result',id:config?5:4,profile_id,subscription:1,request,result});
+        send({type:'dahoam/sip/result',id:config?6:5,profile_id,subscription:1,request,result});
       }
-      if(data.type==='result'&&data.id===5) socket.close();
+      if(data.type==='result'&&data.id===6) socket.close();
     };
   }),{profile_id:session.entry_id,token:session.panel_token});
   await birthdays.getByRole('button',{name:'Preview',exact:true}).click();

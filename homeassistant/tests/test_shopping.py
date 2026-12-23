@@ -106,9 +106,10 @@ def test_watch_pushes_full_list_and_stops_with_the_subscription():
                              todo_items=[SimpleNamespace(uid="1", summary="Milch", status="needs_action")])
     from homeassistant.components.todo.const import DATA_COMPONENT
     hass.data[DATA_COMPONENT] = SimpleNamespace(get_entity=lambda eid: entity if eid == "todo.einkauf" else None)
-    original = Mock()
+    original = Mock(sip_panel=object())
     connection.subscriptions[9] = original
     shopping.shopping_watch(hass, connection, {"id": 2, "profile_id": "p", "subscription": 9})
+    assert connection.subscriptions[9].sip_panel is original.sip_panel
     assert connection.results == [(2,)] and len(listeners) == 1
     assert connection.events == [(9, {"kind": "shopping", "items": [{"uid": "1", "summary": "Milch", "done": False}]})]
     listeners[0]([SimpleNamespace(uid="1", summary="Milch", status="completed")])
