@@ -177,6 +177,7 @@ async def overview(hass, panel):
         "birthdays": entry_birthdays(entry),
         "holidays": {name: panel.settings.value(f"display.holiday_{name}") for name in HOLIDAYS
                      if f"display.holiday_{name}" in panel.settings.reported},
+        "holiday_preview": panel.settings.holiday_preview_supported,
         "holidays_pending": bool(HOLIDAY_KEYS.intersection(panel.settings.pending)),
         "screensaver": panel.settings.value("display.screensaver"),
         "calendars": [describe(hass, source, entry.options.get("default_calendar")) for source in entry_calendars(entry)],
@@ -274,6 +275,16 @@ async def page_holiday(hass, panel, msg):
         raise PageError("Connect a panel running app 0.1.90 or later to change holiday animations.")
     try:
         panel.settings.request(key, msg["enabled"])
+    except ValueError as error:
+        raise PageError(str(error)) from None
+    return await overview(hass, panel)
+
+
+@command({vol.Required("type"): "dahoam/page/holiday_preview", vol.Required("profile_id"): str,
+          vol.Required("holiday"): vol.In(HOLIDAYS)})
+async def page_holiday_preview(hass, panel, msg):
+    try:
+        await panel.settings.preview_holiday(msg["holiday"])
     except ValueError as error:
         raise PageError(str(error)) from None
     return await overview(hass, panel)
@@ -491,6 +502,6 @@ async def async_register_page(hass):
     await panel_custom.async_register_panel(hass, frontend_url_path=URL_PATH, webcomponent_name="dahoam-panel",
                                             module_url=f"/dahoam/panel.js?v={VERSION}", require_admin=True,
                                             config={"version": VERSION})
-    for handler in (page_list, page_get, page_sip, page_targets, page_card, page_card_delete, page_calendar, page_calendar_delete, page_calendar_default, page_birthday, page_birthday_preview, page_holiday, page_shopping,
+    for handler in (page_list, page_get, page_sip, page_targets, page_card, page_card_delete, page_calendar, page_calendar_delete, page_calendar_default, page_birthday, page_birthday_preview, page_holiday, page_holiday_preview, page_shopping,
                     page_project, page_s7, page_account, page_inventory_approve):
         websocket_api.async_register_command(hass, handler)

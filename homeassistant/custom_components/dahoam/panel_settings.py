@@ -94,6 +94,7 @@ class PanelSettings:
         self.sip_supported = False
         self.sip_pending = self.sip_editor = None
         self.preview_supported = False
+        self.holiday_preview_supported = False
         self.preview_request = None
         self.session = None  # (connection, subscription id) of the app that last synced
 
@@ -154,14 +155,23 @@ class PanelSettings:
             self.session = None
 
     async def preview_birthday(self, rule):
+        await self._preview("birthday", name=rule["name"].split()[0], theme=rule["theme"])
+
+    async def preview_holiday(self, holiday):
+        if holiday not in HOLIDAYS:
+            raise ValueError("Choose a holiday animation.")
+        await self._preview("holiday", holiday=holiday)
+
+    async def _preview(self, kind, **payload):
         """One live request. Never queue a greeting for a later connection."""
         connection, subscription = self.session or (None, None)
         if not self.available or connection is None or subscription not in connection.subscriptions:
             raise ValueError("Panel offline. Open the panel app and try again.")
         if not self.panel.permits(connection.user):
             raise ValueError("The panel account no longer has access.")
-        if not self.preview_supported:
-            raise ValueError("Update the panel app to use birthday previews.")
+        supported = self.holiday_preview_supported if kind == "holiday" else self.preview_supported
+        if not supported:
+            raise ValueError(f"Update the panel app to use {kind} previews.")
         if self.preview_request:
             raise ValueError("The panel is still responding to a preview request.")
         request = uuid.uuid4().hex
@@ -169,8 +179,8 @@ class PanelSettings:
         self.preview_request = (connection, subscription, request, result)
         try:
             try:
-                connection.send_event(subscription, {"kind": "birthday_preview", "request": request,
-                    "profile_id": self.panel.entry.entry_id, "name": rule["name"].split()[0], "theme": rule["theme"]})
+                connection.send_event(subscription, {"kind": f"{kind}_preview", "request": request,
+                    "profile_id": self.panel.entry.entry_id, **payload})
             except Exception:
                 raise ValueError("The panel disconnected. Try again when it reconnects.") from None
             if not await asyncio.wait_for(result, 5):
@@ -199,6 +209,7 @@ def settings_sync(hass, connection, msg):
         return
     values = {k: v for k, v in msg["values"].items() if valid(k, v)}
     # Older integrations ignore unrecognised values. Never mirror this capability as a setting.
+    panel.settings.holiday_preview_supported = msg["values"].get("holiday_preview") is True
     panel.settings.sip_supported = msg["values"].get("sip_editor") is True
     desired = panel.settings.report(connection, msg["subscription"], values,
                                     preview=msg["values"].get("birthday_preview") is True)
@@ -209,6 +220,7 @@ def settings_sync(hass, connection, msg):
                                   vol.Required("subscription"): int, vol.Required("request"): str, vol.Required("shown"): bool})
 @callback
 def birthday_result(hass, connection, msg):
+    """Both preview types acknowledge the same request ID on the original result channel."""
     panel = hass.data.get(DOMAIN, {}).get(msg["profile_id"])
     pending = panel.settings.preview_request if panel and panel.permits(connection.user) else None
     if (pending and pending[:3] == (connection, msg["subscription"], msg["request"])

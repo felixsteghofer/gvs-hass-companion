@@ -97,6 +97,7 @@ try {
   const holidays=root.locator('#holidays');
   assert.equal(await holidays.locator('ha-switch').count(),4);
   assert.ok(await holidays.locator('ha-switch').evaluateAll(nodes=>nodes.every(el=>el.disabled)));
+  assert.ok(await holidays.locator('[data-holiday-preview]').evaluateAll(nodes=>nodes.length===4&&nodes.every(el=>el.disabled)));
   const calendarDialog=root.locator('ha-dialog');
   const setCalendar=value=>calendarDialog.locator('ha-form').evaluate((e,value)=>e.dispatchEvent(new CustomEvent('value-changed',{
     detail:{value:{...e.data,...value}},bubbles:true,composed:true})),value);
@@ -298,7 +299,9 @@ try {
   await page.evaluate(({profile_id,token})=>new Promise((resolve,reject)=>{
     const socket=new WebSocket('ws://'+location.host+'/api/websocket');
     const send=message=>socket.send(JSON.stringify(message));
-    const values={'display.screensaver':true,birthday_preview:true,sip_editor:true,
+    let previewId=8;
+    window.previewedHolidays=[];
+    const values={'display.screensaver':false,holiday_preview:true,birthday_preview:true,sip_editor:true,
       'display.holiday_christmas':true,'display.holiday_new_year_eve':true,
       'display.holiday_new_year':false,'display.holiday_easter':true};
     const timeout=setTimeout(()=>{socket.close();reject(Error('Preview setup timed out'));},5000);
@@ -321,6 +324,11 @@ try {
         send({type:'dahoam/birthday/result',id:4,profile_id,subscription:1,request,
           shown:name==='Lea'&&theme==='fireworks'&&data.id===1});
       }
+      if(data.event?.kind==='holiday_preview') {
+        const {holiday,request}=data.event;
+        window.previewedHolidays.push(holiday);
+        send({type:'dahoam/birthday/result',id:++previewId,profile_id,subscription:1,request,shown:true});
+      }
       if(data.event?.kind==='sip') {
         const {request,config}=data.event;
         const account={enabled:false,register:true,name:'',domain:'',username:'',auth_user:'',realm:'',proxy:'',
@@ -330,9 +338,9 @@ try {
           if(config.accounts[0].domain!=='sip.example.invalid'||config.accounts[0].password!=='synthetic') throw Error('Wrong SIP draft');
           result.accounts[0]={...account,domain:config.accounts[0].domain,has_password:true};
         }
-        send({type:'dahoam/sip/result',id:config?10:9,profile_id,subscription:1,request,result});
+        send({type:'dahoam/sip/result',id:config?14:13,profile_id,subscription:1,request,result});
       }
-      if(data.type==='result'&&data.id===10) socket.close();
+      if(data.type==='result'&&data.id===14) socket.close();
     };
   }),{profile_id:session.entry_id,token:session.panel_token});
   await birthdays.getByRole('button',{name:'Preview',exact:true}).click();
@@ -345,7 +353,20 @@ try {
   assert.deepEqual(await page.evaluate(()=>window.holidayChange),{'display.holiday_new_year_eve':false});
   await root.evaluate(el=>el.refresh());
   assert.deepEqual(await switches.evaluateAll(nodes=>nodes.map(el=>el.checked)),[true,false,false,true]);
+  const expected=['christmas','new_year_eve','new_year','easter'];
+  for (const id of expected) {
+    const button=holidays.locator(`[data-holiday-preview="${id}"]`);
+    const name=(await button.getAttribute('aria-label')).slice('Preview '.length);
+    await button.click();
+    await root.getByRole('status').filter({hasText:name+' preview started on the panel.'}).waitFor();
+  }
+  assert.deepEqual(await page.evaluate(()=>window.previewedHolidays),expected);
+  assert.deepEqual(await switches.evaluateAll(nodes=>nodes.map(el=>el.checked)),[true,false,false,true]);
   await holidays.screenshot({path:output+'/holiday-settings.png'});
+  await page.setViewportSize({width:390,height:844});
+  await holidays.screenshot({path:output+'/holiday-mobile.png'});
+  assert.ok(await holidays.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await page.setViewportSize({width:1440,height:1000});
   await root.getByRole('tab',{name:'SIP',exact:true}).click();
   const sip=root.locator('dahoam-sip-workspace');
   await sip.locator('ha-input[aria-label="Domain or registrar"] input').first().fill('sip.example.invalid');

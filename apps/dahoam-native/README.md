@@ -681,6 +681,11 @@ and Easter independently. All four default to on. The connected panel stores
 your choices and needs app 0.1.90 or later. The main **Presence screensaver**
 switch remains on the device page.
 
+With panel app 0.1.92 or later, select **Preview** beside any holiday to play
+one 16-second loop on this panel. Touch the screen to stop early. Previews
+work even when the screensaver or the individual animation is off. They leave
+the live clock, calendar and saved settings unchanged.
+
 When the screensaver is enabled, the displayed local date automatically selects
 a 16-second loop. No holiday calendar or network request is needed.
 

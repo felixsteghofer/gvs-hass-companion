@@ -31,7 +31,7 @@ final class Ha {
         void message(String s);
         /** HA changed a mirrored panel setting; sync now instead of waiting for the next poll. */
         default void settingsRequested() {}
-        default boolean previewBirthday(JSONObject event) { return false; }
+        default boolean previewAnimation(JSONObject event) { return false; }
         /** The shopping list changed (on the panel or anywhere else); items are in {@link Ha#shoppingItems()}. */
         default void shoppingChanged() {}
     }
@@ -221,7 +221,7 @@ final class Ha {
         try {
             if (!ready||!profileCurrent||profileId().isEmpty()||subscription<=0) throw new IOException();
             readQuery(new JSONObject().put("type", "dahoam/settings/sync").put("profile_id", profileId()).put("subscription", subscription)
-                    .put("values", values.put("birthday_preview",true).put("sip_editor",true)), callback);
+                    .put("values", values.put("birthday_preview",true).put("holiday_preview",true).put("sip_editor",true)), callback);
         } catch (Exception failed) {
             ui.post(()->callback.complete(null, "Profil nicht verfügbar"));
         }
@@ -1099,7 +1099,7 @@ final class Ha {
         }
     }
 
-    private void previewBirthday(JSONObject event) {
+    private void previewAnimation(JSONObject event) {
         final int gen=generation, stream=subscription;
         final String profile=profileId(), request=event.optString("request");
         if (!profileCurrent||request.isEmpty()||!profile.equals(event.optString("profile_id"))) return;
@@ -1107,14 +1107,14 @@ final class Ha {
             synchronized (Ha.this) {
                 if (gen!=generation||stream!=subscription||!profileCurrent||!profile.equals(profileId())) return;
             }
-            boolean shown=listener.previewBirthday(event);
+            boolean shown=listener.previewAnimation(event);
             synchronized (Ha.this) {
                 if (gen!=generation||stream!=subscription) return;
                 try {
                     readQuery(new JSONObject().put("type","dahoam/birthday/result").put("profile_id",profile)
                             .put("subscription",stream).put("request",request).put("shown",shown), (result,error)->{});
                 } catch (JSONException invalid) {
-                    Logs.ignored("Ha.previewBirthday",invalid);
+                    Logs.ignored("Ha.previewAnimation",invalid);
                 }
             }
         });
@@ -1162,7 +1162,8 @@ final class Ha {
                 }
                 return;
             case "birthday_preview":
-                previewBirthday(event);
+            case "holiday_preview":
+                previewAnimation(event);
                 return;
             case "settings":
                 // Only sent to sessions that synced settings, so older apps never receive it.

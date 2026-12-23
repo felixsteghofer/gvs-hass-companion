@@ -13,7 +13,7 @@ final class AmbientView extends View {
     private final Supplier<LocalDateTime> panelTime;
     private final Supplier<DisplayPrefs> displayPrefs;
     private final AmbientLayout layout=new AmbientLayout();
-    private final CalendarModel.Birthday preview;
+    private final AmbientPreview preview;
     private final long started=SystemClock.uptimeMillis();
     private CalendarModel.Birthday active;
     private AmbientHoliday holiday;
@@ -26,7 +26,7 @@ final class AmbientView extends View {
     private final Runnable tick=this::refresh;
 
     AmbientView(Context context, Ha ha, Supplier<LocalDateTime> panelTime,
-                Supplier<DisplayPrefs> displayPrefs, CalendarModel.Birthday preview) {
+                Supplier<DisplayPrefs> displayPrefs, AmbientPreview preview) {
         super(context);
         this.ha=ha;
         this.preview=preview;
@@ -83,14 +83,15 @@ final class AmbientView extends View {
             });
         }
         LocalDateTime now=model==null?panelTime.get():LocalDateTime.now(model.zone).withSecond(0).withNano(0);
-        CalendarModel.Birthday selected=preview!=null?preview:model==null?null:model.birthdayAt(now);
-        AmbientHoliday seasonal=selected==null?displayPrefs.get().holidayOn(now.toLocalDate()):null;
+        CalendarModel.Birthday selected=preview!=null?preview.birthday:model==null?null:model.birthdayAt(now);
+        AmbientHoliday seasonal=preview!=null?preview.holiday:selected==null?displayPrefs.get().holidayOn(now.toLocalDate()):null;
         if (selected!=active || seasonal!=holiday) {
             active=selected;
             holiday=seasonal;
             if (active!=null) celebration=new AmbientBirthday(active.name,
                     "teddy".equals(active.theme)?AmbientBirthday.Theme.TEDDY:AmbientBirthday.Theme.FIREWORKS);
-            else celebration=holiday==null?null:new AmbientSeason(holiday,now.getYear());
+            else celebration=holiday==null?null:new AmbientSeason(holiday,
+                    preview==null?now.getYear():preview.seasonYear(now.toLocalDate()));
         }
         String tomorrow=ha.ambientForecast.get(ha,today.plusDays(1),zone,elapsed,this::refresh);
         frame=new AmbientFrame(now,model,failed,ha.ambientForecast.current(ha,elapsed,this::refresh),tomorrow);

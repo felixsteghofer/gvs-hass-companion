@@ -14,7 +14,7 @@ final class DisplayController implements SensorEventListener {
         DisplayPrefs displayPrefs();
         boolean occupied();
         float ambientBrightness();
-        View ambientView(CalendarModel.Birthday preview);
+        View ambientView(AmbientPreview preview);
         boolean mayBlank();
         boolean keepButtonInput();
         void displayAwoke();
@@ -28,7 +28,7 @@ final class DisplayController implements SensorEventListener {
     private FrameLayout overlay;
     private View underlay;
     private boolean automaticIdle, ambient;
-    private CalendarModel.Birthday preview;
+    private AmbientPreview preview;
     private boolean returnToIdle, returnToAutomatic;
     private final Runnable previewEnd=this::endPreview;
     private final Runnable idleCheck=this::updateIdle;
@@ -199,7 +199,7 @@ final class DisplayController implements SensorEventListener {
         enterIdle(false);
     }
 
-    boolean previewBirthday(CalendarModel.Birthday birthday) {
+    boolean previewAnimation(AmbientPreview animation) {
         if (!resumed||overlay==null||DisplaySleepService.sleeping||!host.mayBlank()) return false;
         // Repeated previews replace the animation but preserve the original return state.
         if (preview==null) {
@@ -208,7 +208,7 @@ final class DisplayController implements SensorEventListener {
         }
         if (blank) restore(false);
         beginOverlay();
-        preview=birthday;
+        preview=animation;
         ambient=true;
         showAgenda();
         handler.postDelayed(previewEnd,AmbientCelebration.PERIOD_MS);

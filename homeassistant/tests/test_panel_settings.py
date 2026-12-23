@@ -202,6 +202,46 @@ async def test_birthday_preview_is_live_and_acknowledged_only_by_target(tmp_path
 
 
 @pytest.mark.asyncio
+async def test_holiday_preview_needs_live_support_and_leaves_settings_alone(tmp_path):
+    from custom_components.dahoam import panel_page
+    from custom_components.dahoam.panel_settings import HOLIDAYS, birthday_result
+
+    hass = HomeAssistant(str(tmp_path))
+    try:
+        panel, connection = setup(hass)
+        preview = panel_page.page_holiday_preview.handler
+        request = {"holiday": "christmas"}
+        with pytest.raises(panel_page.PageError, match="offline"):
+            await preview(hass, panel, request)
+        values = {**REPORT, **dict.fromkeys(HOLIDAY_KEYS, False)}
+        sync = {"id": 1, "profile_id": "p", "subscription": 7, "values": dict(values, birthday_preview=True)}
+        settings_sync(hass, connection, sync)
+        with pytest.raises(panel_page.PageError, match="Update the panel"):
+            await preview(hass, panel, request)
+        sync["values"]["holiday_preview"] = True
+        settings_sync(hass, connection, sync)
+        with pytest.raises(panel_page.PageError, match="Choose a holiday"):
+            await preview(hass, panel, {"holiday": "invalid"})
+        assert not connection.events
+        with patch.object(panel_page, "overview"):
+            for name in HOLIDAYS:
+                task = asyncio.create_task(preview(hass, panel, {"holiday": name}))
+                await asyncio.sleep(0)
+                subscription, event = connection.events[-1]
+                assert subscription == 7 and event == {"kind": "holiday_preview", "holiday": name,
+                                                       "profile_id": "p", "request": event["request"]}
+                with pytest.raises(ValueError, match="still responding"):
+                    await panel.settings.preview_birthday({"name": "Lea", "theme": "teddy"})
+                birthday_result(hass, connection, {"id": 2, "subscription": 7, "profile_id": "p",
+                                                    "request": event["request"], "shown": True})
+                await task
+        assert panel.settings.reported == values and not panel.settings.pending
+        assert not panel.entry.options and panel.settings.preview_request is None
+    finally:
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
 async def test_sip_editor_requires_current_profile_and_never_returns_passwords(tmp_path):
     from custom_components.dahoam.panel_page import PageError, page_sip
     from custom_components.dahoam.sip import sip_result

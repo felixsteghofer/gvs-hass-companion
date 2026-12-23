@@ -308,13 +308,23 @@ class DahoamPanel extends HTMLElement {
           <p class="muted intro">The screensaver celebrates listed names on all-day events like <strong>🎂 Lea</strong>.<br>Preview plays on this panel for 16 seconds. Touch the screen to stop it.</p></div>
           <ha-button appearance="accent" id="add-birthday">Add birthday</ha-button></div><div id="birthdays"></div></div>
         <div class="card" id="holidays"><h2>Holiday animations</h2>
-          <p class="muted intro">Choose which animations the screensaver shows on this panel. Birthdays take priority.</p>
+          <p class="muted intro">Choose which animations the screensaver shows on this panel. Birthdays take priority.<br>Preview plays for 16 seconds, even when the animation is off. Touch the panel to stop it.</p>
           <ul class="list">${HOLIDAYS.map(([id, name, dates]) => `<li><div><strong>${name}</strong><small>${dates}</small></div>
-            <ha-switch data-holiday="${id}" aria-label="${name}"></ha-switch></li>`).join("")}</ul>
+            <div class="actions"><ha-button appearance="outlined" data-holiday-preview="${id}" aria-label="Preview ${name}">Preview</ha-button>
+            <ha-switch data-holiday="${id}" aria-label="${name}"></ha-switch></div></li>`).join("")}</ul>
           <p class="muted" role="status" id="holiday-status"></p></div>`;
+      root.querySelectorAll("[data-holiday-preview]").forEach(button => button.onclick = async () => {
+        const holiday = button.dataset.holidayPreview;
+        const name = HOLIDAYS.find(([id]) => id === holiday)[1];
+        this.previewingHoliday = true;
+        this.renderCalendarTab();
+        await this.call("dahoam/page/holiday_preview", {holiday, message: `${name} preview started on the panel.`});
+        this.previewingHoliday = false;
+        this.render();
+      });
       root.querySelectorAll("[data-holiday]").forEach(toggle => toggle.onchange = async () => {
         this.savingHoliday = true;
-        root.querySelectorAll("[data-holiday]").forEach(el => el.disabled = true);
+        root.querySelectorAll("[data-holiday],[data-holiday-preview]").forEach(el => el.disabled = true);
         await this.call("dahoam/page/holiday", {holiday: toggle.dataset.holiday, enabled: toggle.checked});
         this.savingHoliday = false;
         this.render();
@@ -369,12 +379,16 @@ class DahoamPanel extends HTMLElement {
       : !available ? "Waiting for panel settings…"
       : !HOLIDAYS.every(([id]) => typeof s.holidays?.[id] === "boolean") ? "Update the panel app to 0.1.90 or later to edit holiday animations."
       : s.holidays_pending ? "Waiting for the panel to confirm the change…"
+      : !s.holiday_preview ? "Update the panel app to preview holiday animations."
       : s.screensaver === false ? "Enable Presence screensaver on the device page to see these animations." : "";
     status.hidden = !status.textContent;
+    root.querySelectorAll("[data-holiday-preview]").forEach(button => {
+      button.disabled = !available || !s.holiday_preview || !!this.previewingHoliday || !!this.savingHoliday;
+    });
     root.querySelectorAll("[data-holiday]").forEach(toggle => {
       const value = s.holidays?.[toggle.dataset.holiday];
       toggle.checked = value === true;
-      toggle.disabled = !!this.savingHoliday || !available || typeof value !== "boolean";
+      toggle.disabled = !!this.savingHoliday || !!this.previewingHoliday || !available || typeof value !== "boolean";
     });
     this.renderCalendarDefault(root.querySelector("#calendar-default"), list);
   }
@@ -725,7 +739,7 @@ class DahoamPanel extends HTMLElement {
       #inventory li{overflow-wrap:anywhere}
       a.panel-row{display:block;text-decoration:none;color:inherit}a.panel-row:hover{border-color:var(--accent)}a.panel-row .row .muted strong{color:var(--primary-text-color);font-weight:500}
       @media (max-width:870px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.grid.two{grid-template-columns:1fr}}
-      #holidays li{flex-direction:row;align-items:center}
+      #holidays li{flex-direction:row;align-items:center;flex-wrap:wrap}#holidays .actions{align-items:center;margin-inline-start:auto}
       @media (max-width:520px){.grid{grid-template-columns:1fr}ul.list li{flex-direction:column;align-items:flex-start}}
 
 ha-input,ha-select{display:block;width:100%;min-width:0}ha-button{max-width:100%}ha-alert{margin-block:16px}header{border-bottom:1px solid var(--divider-color)}.actions{flex-wrap:wrap}

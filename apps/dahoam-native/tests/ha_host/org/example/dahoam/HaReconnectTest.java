@@ -46,8 +46,9 @@ public final class HaReconnectTest {
         public void syncFailed(String reason) {
             if (!reason.isEmpty()) failures++;
         }
-        public boolean previewBirthday(JSONObject event) {
+        public boolean previewAnimation(JSONObject event) {
             previews++;
+            if ("holiday_preview".equals(event.optString("kind"))) return "easter".equals(event.optString("holiday"));
             return event.optString("name").equals("Lea")&&event.optString("theme").equals("teddy");
         }
         public void synced(JSONArray f, JSONArray a, JSONArray e, JSONArray d) {
@@ -438,6 +439,15 @@ public final class HaReconnectTest {
                 check(listener.previews==1&&server.previewResult.getBoolean("shown")
                         &&server.previewResult.getInt("subscription")==subscription
                         &&server.previewResult.getString("request").equals("example"),"only this profile previews");
+
+                check(server.settings.getJSONObject("values").getBoolean("holiday_preview"),"holiday preview supported");
+                server.previewResult=null;
+                JSONObject holiday=new JSONObject().put("kind","holiday_preview").put("request","spring")
+                        .put("holiday","easter").put("profile_id","test");
+                server.send(server.current,new JSONObject().put("id",subscription).put("type","event").put("event",holiday));
+                await(()->server.previewResult!=null,"holiday preview acknowledged");
+                check(listener.previews==2&&server.previewResult.getBoolean("shown")
+                        &&server.previewResult.getString("request").equals("spring"),"holiday preview reaches listener");
 
                 ha.pending.put("sensor.test", 42);
                 server.profileMode="silent";

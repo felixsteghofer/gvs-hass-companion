@@ -13,6 +13,11 @@ and Easter independently. All four default to on. The connected panel stores
 your choices and needs app 0.1.90 or later. The main **Presence screensaver**
 switch remains on the device page.
 
+With panel app 0.1.92 or later, select **Preview** beside any holiday to play
+one 16-second loop on this panel. Touch the screen to stop early. Previews
+work even when the screensaver or the individual animation is off. They leave
+the live clock, calendar and saved settings unchanged.
+
 Christmas runs December 24–26, New Year’s Eve on December 31, New Year’s Day
 on January 1 and Easter on Easter Sunday and Monday. Birthday greetings and
 previews take priority. Switching off a holiday leaves the regular screensaver

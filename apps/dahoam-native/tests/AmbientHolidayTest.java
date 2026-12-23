@@ -20,6 +20,18 @@ final class AmbientHolidayTest {
             LocalDate other=LocalDate.parse(date.equals("2026-12-31")?"2027-01-01":"2026-12-31");
             check(saved.holidayOn(other)==AmbientHoliday.on(other),"Independent "+key);
         }
+        JSONObject event=new JSONObject().put("kind","holiday_preview");
+        LocalDate today=LocalDate.parse("2026-12-23");
+        for (String id:new String[]{"christmas","new_year_eve","new_year","easter"}) {
+            AmbientPreview preview=AmbientPreview.parse(event.put("holiday",id));
+            check(preview.birthday==null&&preview.holiday.field.equals("holiday_"+id),"Preview "+id);
+            check(preview.seasonYear(today)==(id.equals("new_year")?2027:2026),"Preview year "+id);
+            check(preview.seasonYear(LocalDate.parse("2027-01-01"))==2027,"Current year on Jan 1");
+        }
+        check(AmbientPreview.parse(event.put("holiday","invalid"))==null,"Reject unknown holiday");
+        AmbientPreview birthday=AmbientPreview.parse(new JSONObject().put("kind","birthday_preview")
+                .put("name","Lea").put("theme","teddy"));
+        check(birthday.holiday==null&&birthday.birthday.name.equals("Lea"),"Preserve birthday previews");
         expect("2026-12-23",null);
         expect("2026-12-24",AmbientHoliday.CHRISTMAS);
         expect("2026-12-25",AmbientHoliday.CHRISTMAS);
