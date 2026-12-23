@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+## 0.1.92 — 2026-12-23
+
+_Panel app 0.1.92._
+
 - Preview any holiday animation from the Calendar tab. One 16-second loop plays
   on the selected panel, even if the animation is disabled. Touch to dismiss.
 
