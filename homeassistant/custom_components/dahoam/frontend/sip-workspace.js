@@ -1,5 +1,5 @@
 /** Live, per-profile SIP server editor. Passwords never come back from the panel. */
-import {confirmAction} from "./ha-ui.js?v=0.1.89";
+import {confirmAction} from "./ha-ui.js?v=0.1.90";
 
 class SipWorkspace extends HTMLElement {
   configure(hass, profile) {

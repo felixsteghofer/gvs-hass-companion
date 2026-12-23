@@ -7,6 +7,10 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+## 0.1.90 — 2026-12-23
+
+_Panel app 0.1.90._
+
 - The screensaver automatically shows Christmas, New Year and Easter animations
   on the corresponding dates. Four Home Assistant switches per panel control
   Christmas, New Year’s Eve, New Year’s Day and Easter independently. All four
