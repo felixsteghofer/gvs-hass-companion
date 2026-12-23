@@ -10,6 +10,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from custom_components.dahoam import Panel
 from custom_components.dahoam.const import DOMAIN, SIGNAL
+from custom_components.dahoam.deployment import KEY as DEPLOYMENT_KEY
 from custom_components.dahoam.websocket import subscribe, profiles
 
 
@@ -45,12 +46,16 @@ async def test_real_ha_snapshot_filtered_stream_and_cleanup(tmp_path):
         snapshot = panel.snapshot(user)
         assert {e["entity_id"] for e in snapshot["entities"]} == {"light.allowed", "sensor.dependency"}
         assert snapshot["controls"] == ["light.allowed", "sensor.dependency"]
+        manager = hass.data[DEPLOYMENT_KEY] = Mock()
+        manager.versions.return_value = {"installed_app_version": "1.0", "bundled_app_version": "1.1", "app_current": False}
         connection = Connection(user)
         msg = {"id": 1, "type": "dahoam/subscribe", "profile_id": entry.entry_id, "inventory": {}}
         with patch("custom_components.dahoam.websocket.mapping_review", AsyncMock(return_value={"status": "knx_not_loaded", "candidates": []})):
             # Unwrap async_response's scheduler to await the actual implementation.
             await subscribe.__wrapped__(hass, connection, msg)
         assert connection.events[0][1]["kind"] == "snapshot"
+        manager.versions.assert_called_once_with(entry.entry_id)
+        assert connection.events[0][1]["snapshot"]["app_update"] == "1.1"
         hass.states.async_set("light.excluded", "on")
         hass.states.async_set("light.allowed", "on")
         await hass.async_block_till_done()

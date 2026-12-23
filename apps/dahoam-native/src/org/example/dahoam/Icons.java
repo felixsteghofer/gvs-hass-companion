@@ -458,6 +458,19 @@ final class Icons extends View {
             case "tools":
                 path(5, 3, 9, 7, 7, 10, 3, 7, 3, 11, 8, 14, 18, 22, 22, 18, 13, 9, 13, 4, 9, 2);
                 break;
+            case "sync-error":
+                path(12, 3, 22, 21, 2, 21, 12, 3);
+                line(12, 9, 12, 14);
+                line(12, 17, 12, 17.3f);
+                break;
+            case "sync-ok":
+                path(4, 12, 9, 17, 20, 6);
+                break;
+            case "app-update":
+                line(12, 3, 12, 15);
+                path(7, 10, 12, 15, 17, 10);
+                path(4, 16, 4, 20, 20, 20, 20, 16);
+                break;
             case "refresh":
                 arc(4, 4, 20, 20, -60, 300);
                 path(20, 3, 20, 8.5f, 14.5f, 8.5f);

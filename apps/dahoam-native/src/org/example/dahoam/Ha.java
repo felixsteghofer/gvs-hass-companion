@@ -20,6 +20,9 @@ final class Ha {
             synced(floors, areas, entities, devices);
         }
 
+        default void syncStarted(boolean manual) {}
+        default void syncFailed(String reason) {}
+        default void syncReset() {}
         void changed();
         default void stateChanged(String entity) {
             changed();
@@ -588,7 +591,9 @@ final class Ha {
 
     private synchronized void connectionLost(int gen, String reason) {
         if (gen!=generation||!active||closed) return;
+        boolean syncing=profileRequest!=0&&!profileCurrent||!syncRequests.isEmpty();
         disconnect();
+        if (syncing) ui.post(()->listener.syncFailed(reason));
         active=true;
         final int expected=generation;
         long delay=Math.min(30000L, 3000L*(1L<<Math.min(retry++, 4)));
@@ -791,7 +796,7 @@ final class Ha {
                             }
                             subscribeLeds();
                             subscribeCamera();
-                            sync();
+                            sync(false);
                             servicesRequest=send("get_services");
                             configRequest=send("get_config");
                             if (profileId().isEmpty()) {
@@ -897,7 +902,7 @@ final class Ha {
                         }
                     } catch (Exception e) {
                         if (!profileId().isEmpty()) profileFailure();
-                        message("HA-Daten konnten nicht gelesen werden");
+                        else message("HA-Daten konnten nicht gelesen werden");
                     }
                 }
             }
@@ -954,7 +959,9 @@ final class Ha {
         if (!m.optBoolean("success")) {
             if (kind!=null) {
                 syncRequests.clear();
-                status("connected", "Synchronisierung fehlgeschlagen. Bestehende Räume und Zuordnungen bleiben erhalten.");
+                String reason="Synchronisierung fehlgeschlagen. Bestehende Räume und Zuordnungen bleiben erhalten.";
+                status("connected", reason);
+                ui.post(()->listener.syncFailed(reason));
             } else if (id==servicesRequest) {
                 services=new JSONObject();
                 message("HA-Aktionen konnten nicht geladen werden");
@@ -1004,9 +1011,14 @@ final class Ha {
         changed();
     }
 
-    synchronized void sync() {
+    void sync() {
+        sync(true);
+    }
+
+    private synchronized void sync(boolean manual) {
+        ui.post(()->listener.syncStarted(manual));
         if (!ready) {
-            message("Home Assistant ist nicht verbunden");
+            ui.post(()->listener.syncFailed("Home Assistant ist nicht verbunden"));
             return;
         }
         if (mock) {
@@ -1017,7 +1029,7 @@ final class Ha {
                 syncedAt=System.currentTimeMillis();
                 ui.post(()->listener.synced(f, a, e, d));
             } catch (Exception e) {
-                message("HA-Sync-Mockdatei fehlt oder ist ungültig");
+                ui.post(()->listener.syncFailed("HA-Sync-Mockdatei fehlt oder ist ungültig"));
             }
             return;
         }
@@ -1037,7 +1049,7 @@ final class Ha {
                     "get_states"}}) syncRequests.put(send(request[1]), request[0]);
         } catch (Exception e) {
             syncRequests.clear();
-            message("HA-Synchronisierung konnte nicht gestartet werden");
+            ui.post(()->listener.syncFailed("HA-Synchronisierung konnte nicht gestartet werden"));
         }
     }
 
@@ -1111,7 +1123,7 @@ final class Ha {
     private synchronized void profileEvent(JSONObject event) throws JSONException {
         switch (event.getString("kind")) {
             case "invalidate":
-                syncProfile();
+                sync(false);
                 return;
             case "snapshot":
                 CompanionProfile ready=preparedProfile;
@@ -1585,6 +1597,7 @@ final class Ha {
     }
 
     synchronized void disconnect() {
+        ui.post(listener::syncReset);
         active=false;
         if (reconnect!=null) {
             ui.removeCallbacks(reconnect);

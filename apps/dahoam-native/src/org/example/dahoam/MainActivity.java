@@ -19,6 +19,7 @@ import static org.example.dahoam.Widgets.*;
  * EntitySettingsScreens -> HardwareScreens -> SettingsScreens -> MainActivity). */
 public final class MainActivity extends SettingsScreens {
     private PowerManager.WakeLock backgroundButtons;
+    private final SyncPill syncPill=new SyncPill(this, handler);
 
     private void openSipCall(String key) {
         SipService sip=SipService.instance;
@@ -254,6 +255,17 @@ public final class MainActivity extends SettingsScreens {
             public void synced(JSONArray f, JSONArray a, JSONArray e, JSONArray d, CompanionProfile profile) {
                 MainActivity.this.synced(f, a, e, d, profile);
                 startSettingsSync();
+            }
+            public void syncStarted(boolean manual) {
+                registryImportGeneration++;
+                syncPill.start(manual);
+            }
+            public void syncFailed(String reason) {
+                syncPill.fail(reason);
+            }
+            public void syncReset() {
+                registryImportGeneration++;
+                syncPill.reset();
             }
             public void message(String m) {
                 MainActivity.this.message(m);
@@ -793,6 +805,7 @@ public final class MainActivity extends SettingsScreens {
 
     @Override public void synced(JSONArray f, JSONArray a, JSONArray e, JSONArray d, CompanionProfile profile) {
         if (!ha.currentProfile(profile)) return;
+        syncPill.snapshot(profile);
         localImportStatus="Räume und Geräte werden übernommen …";
         importRegistry(f, a, e, d, profile, ++registryImportGeneration, 0);
         changed();
@@ -834,6 +847,7 @@ public final class MainActivity extends SettingsScreens {
                     if (attempt<4) importRegistry(f, a, e, d, profile, generation, attempt+1);
                     else {
                         localImportStatus="Lokale Änderungen beibehalten · bitte erneut synchronisieren";
+                        syncPill.fail(localImportStatus);
                         changed();
                     }
                     return;
@@ -841,7 +855,7 @@ public final class MainActivity extends SettingsScreens {
                 if (error!=null) {
                     localImportStatus="Synchronisierung konnte nicht übernommen werden";
                     android.util.Log.w("DahoamSync", "Registry import failed: "+error.getClass().getSimpleName());
-                    message(localImportStatus);
+                    syncPill.fail(localImportStatus);
                     changed();
                     return;
                 }
@@ -854,29 +868,37 @@ public final class MainActivity extends SettingsScreens {
                 importedEntities=EntitySync.currentCount(config);
                 localImportStatus=result.mappingError
                         ?"Synchronisiert · "+result.mappingCount+" KNX-Zuordnungen übernommen · übrige Zuordnungen prüfen (Konflikt, Berechtigung oder fehlendes Objekt)":"Räume und Geräte synchronisiert";
-                persistImportedModel(config, displays);
+                persistImportedModel(config, displays, generation);
                 android.util.Log.i("DahoamSync",
                         "Registry import complete entities="+importedEntities+" elapsed_ms="+(SystemClock.elapsedRealtime()-started));
-                if (result.mappingError) message(localImportStatus);
                 if (deviceSearchFocused()&&deviceSearchListing!=null) entitySettingsList(deviceSearchListing);
                 else if (layoutEditScope.isEmpty()&&!sipSettingsOpen()) render();
             });
         });
     }
 
-    private void persistImportedModel(Config savedConfig, JSONObject savedDisplays) {
+    private void persistImportedModel(Config savedConfig, JSONObject savedDisplays, int generation) {
         modelWorker.execute(()->{
             try {
                 synchronized (store) {
-                    if (config!=savedConfig||displays!=savedDisplays) return;
+                    if (config!=savedConfig||displays!=savedDisplays) {
+                        handler.post(()->{
+                            if (generation==registryImportGeneration) syncPill.fail("Lokale Änderungen beibehalten · bitte erneut synchronisieren");
+                        });
+                        return;
+                    }
                     store.save(savedConfig);
                     store.write("displays.json", savedDisplays);
                 }
+                handler.post(()->{
+                    if (isDestroyed()||generation!=registryImportGeneration) return;
+                    syncPill.complete();
+                });
             } catch (Exception error) {
                 handler.post(()->{
-                    if (!isDestroyed()) {
+                    if (!isDestroyed()&&generation==registryImportGeneration) {
                         localImportStatus="Übernahme erfolgt · Speichern fehlgeschlagen";
-                        message(localImportStatus);
+                        syncPill.fail(localImportStatus);
                         changed();
                     }
                 });
@@ -1119,6 +1141,7 @@ public final class MainActivity extends SettingsScreens {
         doneSize.leftMargin=dp(this, 12);
         header.addView(layoutDone, doneSize);
         body.addView(header);
+        syncPill.attach(header, body);
         rotaryHint=text(this, "", 13, CYAN);
         rotaryHint.setPadding(dp(this, 12), dp(this, 8), dp(this, 12), dp(this, 8));
         rotaryHint.setBackground(bg(NAV, dp(this, 10)));

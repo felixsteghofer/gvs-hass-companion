@@ -38,7 +38,14 @@ public final class HaReconnectTest {
     }
 
     static class Listener implements Ha.Listener {
-        volatile int syncs, previews;
+        volatile int syncs, previews, automatic, manual, failures;
+        public void syncStarted(boolean requested) {
+            if (requested) manual++;
+            else automatic++;
+        }
+        public void syncFailed(String reason) {
+            if (!reason.isEmpty()) failures++;
+        }
         public boolean previewBirthday(JSONObject event) {
             previews++;
             return event.optString("name").equals("Lea")&&event.optString("theme").equals("teddy");
@@ -438,8 +445,10 @@ public final class HaReconnectTest {
                         .put("event", new JSONObject().put("kind", "invalidate")));
                 await(()->status(ha, "connecting")&&!ha.profileReady()&&server.count("dahoam/subscribe")==4,
                         "profile invalidation shows loading rather than healthy");
+                check(listener.automatic==4&&listener.manual==0, "automatic sync on connect and invalidation");
                 Handler.advance(15000);
                 await(()->status(ha, "reconnecting"), "missing profile snapshot timeout");
+                check(listener.failures==3, "two rejections and a timeout reach sync feedback");
                 check(ha.pending.isEmpty()&&ha.states.isEmpty(), "profile recovery drops pending commands and stale states");
                 server.profileMode="malformed";
                 Handler.advance(3000);
@@ -453,6 +462,9 @@ public final class HaReconnectTest {
                 await(()->status(ha, "reconnecting"), "post-recovery loss");
                 Handler.advance(3000);
                 await(ha::profileReady, "successful snapshot resets retry delay");
+                int previousSyncs=listener.syncs;
+                ha.sync();
+                await(()->listener.manual==1&&listener.syncs>previousSyncs, "manual sync reports progress and snapshot");
                 server.profileMode="reject";
                 ha.start();
                 await(()->status(ha, "reconnecting"), "profile stop precondition");

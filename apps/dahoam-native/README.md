@@ -96,6 +96,12 @@ the app clears it. This version starts remembering destinations when first run.
   queued or pending device commands are never replayed across connections.
 - HA connection settings show live/simulated/offline/login/error status, server,
   loaded-state count and session sync time, with reconnect and logout actions.
+- Manual sync shows progress in the dashboard header immediately. Automatic
+  sync stays quiet for two seconds. Visible progress turns into a brief check
+  after a successful save. Tap an amber notice for details and retry. Skipped
+  KNX mappings remain in the settings summary without a dashboard notice.
+  The optional profile snapshot field `app_update` supplies the available
+  app version. Installation stays in Home Assistant.
 - On-tablet KNX object naming, room assignment, favorites and per-object physical
   control enablement. ETS itself is not modified.
 - Direct KNX discovery, acknowledgements, state updates and existing module

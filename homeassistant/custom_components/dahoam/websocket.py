@@ -12,6 +12,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, MAX_OBJECTS, SIGNAL
+from .deployment import KEY as DEPLOYMENT_KEY
 from .knx import mapping_review
 from .model import approved_mappings, selected_entities
 
@@ -97,6 +98,12 @@ async def subscribe(hass, connection, msg):
     approved = panel.entry.options.get("approved", {})
     selected_ids = {e["entity_id"] for e in snapshot["entities"]}
     snapshot["mappings"] = [c for c in approved_mappings(report, approved) if c["entity_id"] in selected_ids] if revision == snapshot["revision"] else []
+    # Share only the update label for this profile, never deployment details.
+    manager = hass.data.get(DEPLOYMENT_KEY)
+    if manager and manager.bundled_app():
+        versions = manager.versions(panel.entry.entry_id)
+        if versions["installed_app_version"] and not versions["app_current"]:
+            snapshot["app_update"] = versions["bundled_app_version"]
     snapshot["mapping_status"] = report["status"]
     snapshot["knx_channels"] = [{"uid": obj["uid"], "name": obj.get("ets_name", ""),
         "receive_addresses": obj.get("receive_addresses", []), "fingerprint": obj["fingerprint"]}
