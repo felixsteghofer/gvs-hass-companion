@@ -14,7 +14,7 @@ import java.util.*;
 /** App-owned SIP endpoint. No HA credentials, UART, vendor app or hardware lease. */
 public final class SipService extends Service {
     static final String CHANNEL="dahoam_sip", CALL_CHANNEL="dahoam_sip_calls";
-    static SipService instance;
+    static volatile SipService instance;
     static String status="Aus";
     static final String[] registrations={"Aus", "Aus"};
     final Handler handler=new Handler(Looper.getMainLooper());
@@ -23,7 +23,8 @@ public final class SipService extends Service {
     private Core core;
     private SipPrefs prefs;
     private Call active;
-    private String callKey="", callState="", peer="";
+    private volatile String callKey="";
+    private String callState="", peer="";
     private android.media.AudioFocusRequest ringFocus;
     private int focusGeneration;
     private int previousAudioMode=-1;

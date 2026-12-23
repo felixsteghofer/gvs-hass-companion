@@ -24,6 +24,21 @@ final class SipPrefsTest {
                 .put("trusted_peers", "sip:door@192.0.2.10\nsip:gate@example.invalid:5060").put("auto_answer", true)
                 .put("encryption", "srtp").put("door_dtmf", "*12#");
         SipPrefs prefs=new SipPrefs(value);
+        JSONObject edit=SipEditor.view(prefs,"revision");
+        check(!edit.toString().contains("example-only")&&!edit.has("door_dtmf")&&!edit.has("trusted_peers"),"Private fields omitted");
+        for (int i=0;i<2;i++) edit.getJSONArray("accounts").getJSONObject(i).put("password","").put("clear_password",false);
+        JSONObject row=edit.getJSONArray("accounts").getJSONObject(0);
+        row.put("name","Hall");
+        SipPrefs saved=SipEditor.apply(prefs,edit);
+        check(saved.accounts().getJSONObject(0).getString("password").equals("example-only")
+                &&saved.data.getString("door_dtmf").equals("*12#"),"Retain secrets on edit");
+        row.put("domain","other.example.invalid");
+        try {
+            SipEditor.apply(prefs,edit);
+            throw new AssertionError("Never redirect a stored password");
+        } catch (JSONException expected) { check("password".equals(expected.getMessage()),"Require new credentials"); }
+        row.put("clear_password",true);
+        check(SipEditor.apply(prefs,edit).accounts().getJSONObject(0).getString("password").isEmpty(),"Clear password");
         value.put("enabled", false);
         check(prefs.enabled(), "Detached configuration");
         check(prefs.trusted("sip:door@192.0.2.10")&&!prefs.trusted("sip:door@192.0.2.10.attacker.invalid"), "Exact caller allowlist");

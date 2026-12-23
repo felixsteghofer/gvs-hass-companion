@@ -261,6 +261,6 @@ async def async_register_workspace(hass):
     folder = Path(__file__).parent / "frontend"
     await hass.http.async_register_static_paths([
         StaticPathConfig(f"/dahoam/{name}", str(folder / name), cache_headers=True)
-        for name in ("mapping-workspace.js", "bell-workspace.js", "deployment-workspace.js", "ha-ui.js")])
+        for name in ("mapping-workspace.js", "bell-workspace.js", "sip-workspace.js", "deployment-workspace.js", "ha-ui.js")])
     for handler in (workspace_get, workspace_submit):
         websocket_api.async_register_command(hass, handler)

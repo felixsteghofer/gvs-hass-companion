@@ -310,9 +310,10 @@ def verify(version, out, hashes, profiles, before, config, after, installed):
     """Post-restart checks: files, served modules and brand, flows, profiles, panels, repairs, logs."""
     source = python(INSTALLED)
     assert source['version'] == version and source['hashes'] == hashes, 'Installed source differs from the archive'
-    served = fetch([f'/dahoam/{m}?v={version}' for m in MODULES])
+    modules = MODULES + (['sip-workspace.js'] if 'frontend/sip-workspace.js' in hashes else [])
+    served = fetch([f'/dahoam/{m}?v={version}' for m in modules])
     assert all(r['status'] == 200 and r['sha256'] == hashes['frontend/' + m.split('?')[0]]
-               for m, r in zip(MODULES, served.values())), 'Served frontend modules differ'
+               for m, r in zip(modules, served.values())), 'Served frontend modules differ'
     brand = [n for n in ('icon.png', 'icon@2x.png') if 'brand/' + n in hashes]
     if brand:
         icons = fetch([f'/api/brands/integration/dahoam/{n}' for n in brand])
@@ -339,7 +340,7 @@ def verify(version, out, hashes, profiles, before, config, after, installed):
              if 'dahoam' in l.lower() and '[homeassistant.loader]' not in l]
     (out / 'dahoam-log-lines.log').write_text('\n'.join(lines) + '\n')
     summary = {'deployed': version, 'replaced': installed, 'ha_core': config['version'], 'files': len(hashes),
-               'served_modules': len(MODULES), 'brand_icons': len(brand), 'profiles_preserved': len(profiles), 'dahoam_repairs': len(issues),
+               'served_modules': len(modules), 'brand_icons': len(brand), 'profiles_preserved': len(profiles), 'dahoam_repairs': len(issues),
                'dahoam_log_lines': len(lines),
                'panels': [{'title': p['title'], 'connected': p['connected'], 'mode': p['deployment'].get('mode'),
                            'receivers': p['receivers'], 'approved': p['mapping'].get('approved'),

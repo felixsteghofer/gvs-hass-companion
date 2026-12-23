@@ -221,7 +221,7 @@ final class Ha {
         try {
             if (!ready||!profileCurrent||profileId().isEmpty()||subscription<=0) throw new IOException();
             readQuery(new JSONObject().put("type", "dahoam/settings/sync").put("profile_id", profileId()).put("subscription", subscription)
-                    .put("values", values.put("birthday_preview",true)), callback);
+                    .put("values", values.put("birthday_preview",true).put("sip_editor",true)), callback);
         } catch (Exception failed) {
             ui.post(()->callback.complete(null, "Profil nicht verfügbar"));
         }
@@ -1152,6 +1152,15 @@ final class Ha {
                 if (request!=null) commandTimes.remove(request);
                 ui.post(()->listener.stateChanged(id));
                 return;
+            case "sip":
+                // Socket reader thread, serialized with profile changes. Never queue offline writes.
+                if (profileCurrent&&profileId().equals(event.optString("profile_id"))&&!event.optString("request").isEmpty()) {
+                    JSONObject result=new SipStore(context).edit(event.optJSONObject("config"));
+                    readQuery(new JSONObject().put("type","dahoam/sip/result").put("profile_id",profileId())
+                            .put("subscription",subscription).put("request",event.getString("request"))
+                            .put("result",result), (reply,error)->{});
+                }
+                return;
             case "birthday_preview":
                 previewBirthday(event);
                 return;
@@ -1563,7 +1572,7 @@ final class Ha {
         }
         if (!ready||mock
                 ||!(Arrays.asList("dahoam/cards/action", "dahoam/bell/poll", "dahoam/bell/chunk", "dahoam/profiles", "dahoam/settings/sync",
-                "dahoam/birthday/result", "dahoam/calendar/events", "dahoam/calendar/create", "dahoam/shopping/items", "dahoam/shopping/add",
+                "dahoam/birthday/result", "dahoam/sip/result", "dahoam/calendar/events", "dahoam/calendar/create", "dahoam/shopping/items", "dahoam/shopping/add",
                 "dahoam/shopping/check", "dahoam/shopping/clear", "dahoam/shopping/watch",
                 "recorder/statistics_during_period", "energy/get_prefs", "camera/stream", "media_source/resolve_media").contains(type)
                 ||weatherQuery(payload)||SonosFavorites.query(payload))) {

@@ -14,6 +14,26 @@ the physical panel and a read-only Access reader lookup passed. No call or door
 operation was tested. The AVD app remains stopped to avoid a duplicate endpoint;
 its saved settings/sign-in are intact. The panel retained its own HA login.
 
+## Home Assistant setup
+
+Open **GVS Hass Companion → Configure → Open panel settings → SIP** as an
+administrator. Update both the integration and the panel app. Keep the app
+connected to the selected profile and grant microphone access on the panel
+before enabling SIP. The tab reads both accounts and the network settings
+directly from the panel. Caller rules, door codes and media settings remain in
+the native editor.
+
+Use secure connections to HA from both the browser and the panel. A new
+password passes through HA during a save. The integration does not persist it
+or retrieve saved passwords. Leave the password blank to keep it, or select
+**Clear saved password** to remove it. Changing the server, transport or login
+requires re-entering or clearing the saved password.
+
+**Save SIP settings** asks the connected app to validate, store and reload
+the configuration. No changes are queued offline. After a disconnect, timeout
+or local change, reload before editing again. Check registration separately
+on the panel. Test mode blocks registration and calls.
+
 ## Accounts and network
 
 Two accounts can be configured, each with display name, SIP domain/registrar,

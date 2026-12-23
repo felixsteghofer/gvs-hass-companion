@@ -19,6 +19,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .const import DOMAIN
+from .sip import sip_result
 
 _LOGGER = logging.getLogger(__name__)
 FRESH = 90  # seconds without a report before the mirrored values count as stale
@@ -84,6 +85,8 @@ class PanelSettings:
         self.pending = {}
         self.misses = {}
         self.seen = 0.0
+        self.sip_supported = False
+        self.sip_pending = self.sip_editor = None
         self.preview_supported = False
         self.preview_request = None
         self.session = None  # (connection, subscription id) of the app that last synced
@@ -105,6 +108,8 @@ class PanelSettings:
         clean = {k: v for k, v in values.items() if k in SETTINGS}
         self.reported = clean
         self.seen = time.monotonic()
+        if self.session != (connection, subscription):
+            self.sip_editor = None
         self.session = (connection, subscription)
         self.preview_supported = preview
         for key in list(self.pending):
@@ -171,7 +176,7 @@ class PanelSettings:
 
     @callback
     def disconnect(self):
-        self.session = None
+        self.session = self.sip_editor = None
         self.changed()
 
 
@@ -188,6 +193,7 @@ def settings_sync(hass, connection, msg):
         return
     values = {k: v for k, v in msg["values"].items() if valid(k, v)}
     # Older integrations ignore unrecognised values. Never mirror this capability as a setting.
+    panel.settings.sip_supported = msg["values"].get("sip_editor") is True
     desired = panel.settings.report(connection, msg["subscription"], values,
                                     preview=msg["values"].get("birthday_preview") is True)
     connection.send_result(msg["id"], {"desired": desired})
@@ -209,3 +215,4 @@ def birthday_result(hass, connection, msg):
 def register_settings(hass):
     websocket_api.async_register_command(hass, settings_sync)
     websocket_api.async_register_command(hass, birthday_result)
+    websocket_api.async_register_command(hass, sip_result)

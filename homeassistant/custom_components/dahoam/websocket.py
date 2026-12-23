@@ -166,6 +166,8 @@ async def subscribe(hass, connection, msg):
     for event_type in ("entity_registry_updated", "device_registry_updated", "area_registry_updated", "floor_registry_updated", "label_registry_updated"):
         unsubscribers.append(hass.bus.async_listen(event_type, invalidate))
 
+    # Sensitive live edits must be sent only to a subscription for this exact profile.
+    cancel.sip_panel = panel
     connection.send_result(msg["id"])
     connection.send_event(msg["id"], {"kind": "snapshot", "snapshot": snapshot})
     panel.session_started(session)

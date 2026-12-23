@@ -171,3 +171,52 @@ async def test_birthday_preview_is_live_and_acknowledged_only_by_target(tmp_path
         assert not panel.settings.pending and panel.entry.options == {"birthdays": [rule]}
     finally:
         await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
+async def test_sip_editor_requires_current_profile_and_never_returns_passwords(tmp_path):
+    from custom_components.dahoam.panel_page import PageError, page_sip
+    from custom_components.dahoam.sip import sip_result
+
+    hass = HomeAssistant(str(tmp_path))
+    try:
+        panel, connection = setup(hass)
+        edit = page_sip.handler
+        with pytest.raises(PageError, match="offline"):
+            await edit(hass, panel, {})
+        sync = {"id": 1, "profile_id": "p", "subscription": 7, "values": REPORT}
+        settings_sync(hass, connection, sync)
+        with pytest.raises(PageError, match="profile"):
+            await edit(hass, panel, {})
+        connection.subscriptions[7].sip_panel = panel
+        with pytest.raises(PageError, match="Update"):
+            await edit(hass, panel, {})
+        settings_sync(hass, connection, dict(sync, values=dict(REPORT, sip_editor=True)))
+        account = dict(enabled=False, register=True, name="", domain="", username="", auth_user="", realm="",
+                       proxy="", port=5060, transport="UDP", expires=600)
+        config = dict(enabled=False, revision="first", local_port=5060, local_tls_port=5061, ice=False, stun="",
+                      accounts=[dict(account, has_password=True), dict(account, has_password=False)])
+        draft = dict(config, accounts=[dict(account, password="", clear_password=False) for _ in range(2)])
+        with pytest.raises(PageError, match="Reload"):
+            await edit(hass, panel, {"config": draft})
+        for result in (draft, config):
+            task = asyncio.create_task(edit(hass, panel, {}))
+            await asyncio.sleep(0)
+            subscription, event = connection.events[-1]
+            assert subscription == 7 and event["kind"] == "sip" and "config" not in event
+            msg = dict(id=2, subscription=7, profile_id="p", request=event["request"], result=result)
+            sip_result(hass, Connection(connection.user), msg)
+            sip_result(hass, connection, dict(msg, request="wrong"))
+            assert not panel.settings.sip_pending[3].done()
+            sip_result(hass, connection, msg)
+            if result is draft:
+                with pytest.raises(PageError, match="Incomplete"):
+                    await task
+            else:
+                assert await task == config
+        with pytest.raises(PageError, match="local_port"):
+            await edit(hass, panel, {"config": dict(draft, local_port=1)})
+        assert panel.settings.reported == REPORT and panel.settings.sip_pending is None
+        assert not panel.settings.pending and not panel.entry.options
+    finally:
+        await hass.async_stop(force=True)

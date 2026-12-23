@@ -88,6 +88,8 @@ The panel page is the single configuration surface:
   new events created on the panel).
 - **KNX:** shared ETS project, S7 selection and mapping review.
 - **Doorbell:** local KNX trigger, sound and volume.
+- **[SIP](docs/dahoam-sip.md):** edit two SIP server accounts and network
+  settings on the connected panel. Saved passwords stay on the panel.
 - **Maintenance:** install/update/recovery and optional non-admin panel access.
 
 Sign in to Home Assistant on the panel and choose its panel profile under

@@ -301,19 +301,37 @@ try {
       if(data.type==='auth_required') send({type:'auth',access_token:token});
       if(data.type==='auth_ok') send({type:'dahoam/subscribe',id:1,profile_id});
       if(data.event?.kind==='snapshot') send({type:'dahoam/settings/sync',id:2,profile_id,subscription:1,
-        values:{'display.screensaver':false,birthday_preview:true}});
+        values:{'display.screensaver':false,birthday_preview:true,sip_editor:true}});
       if(data.type==='result'&&data.id===2&&data.success) {clearTimeout(timeout);resolve();}
       if(data.event?.kind==='birthday_preview') {
         const {request,name,theme}=data.event;
         send({type:'dahoam/birthday/result',id:3,profile_id,subscription:1,request,
           shown:name==='Lea'&&theme==='fireworks'&&data.id===1});
       }
-      if(data.type==='result'&&data.id===3) socket.close();
+      if(data.event?.kind==='sip') {
+        const {request,config}=data.event;
+        const account={enabled:false,register:true,name:'',domain:'',username:'',auth_user:'',realm:'',proxy:'',
+          port:5060,transport:'UDP',expires:600,has_password:false};
+        const result={revision:'first',enabled:false,local_port:5060,local_tls_port:5061,stun:'',ice:false,accounts:[account,account]};
+        if(config) {
+          if(config.accounts[0].domain!=='sip.example.invalid'||config.accounts[0].password!=='synthetic') throw Error('Wrong SIP draft');
+          result.accounts[0]={...account,domain:config.accounts[0].domain,has_password:true};
+        }
+        send({type:'dahoam/sip/result',id:config?5:4,profile_id,subscription:1,request,result});
+      }
+      if(data.type==='result'&&data.id===5) socket.close();
     };
   }),{profile_id:session.entry_id,token:session.panel_token});
   await birthdays.getByRole('button',{name:'Preview',exact:true}).click();
   await root.getByRole('status').filter({hasText:'Birthday preview started on the panel.'}).waitFor();
   await page.screenshot({path:output+'/birthday-preview.png'});
+  await root.getByRole('tab',{name:'SIP',exact:true}).click();
+  const sip=root.locator('dahoam-sip-workspace');
+  await sip.locator('ha-input[aria-label="Domain or registrar"] input').first().fill('sip.example.invalid');
+  await sip.locator('ha-input[aria-label="Password"] input').first().fill('synthetic');
+  await sip.getByRole('button',{name:'Save SIP settings'}).click();
+  await sip.getByText(/SIP settings saved on the panel/).waitFor();
+  assert.equal(await sip.locator('ha-input[aria-label="New password"] input').inputValue(),'');
   assert.deepEqual(errors,[]);
   console.log('Real HA panel page passed: Configure and device-page links, overview checklist, native target/card saving and reload, KNX, doorbell, maintenance, tab history, mobile with HA menu button, admin-only, panels list, DHCP discovery, and permission-checked KNX inventory approval.');
 } catch(error) {

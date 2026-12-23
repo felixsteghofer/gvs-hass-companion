@@ -20,6 +20,7 @@ from .deployment import KEY as DEPLOYMENT
 from .knx import async_s7_detection
 from .mapping_workspace import VERSION, WorkspaceError, prepare, view
 from .review_ui import STATUS_HELP
+from .sip import exchange
 from .selection import normalize_target
 
 URL_PATH = "dahoam"
@@ -215,6 +216,14 @@ def command(schema):
         run.handler = handler  # The undecorated implementation, for tests.
         return run
     return wrap
+
+
+@command({vol.Required("type"): "dahoam/page/sip", vol.Required("profile_id"): str, vol.Optional("config"): dict})
+async def page_sip(hass, panel, msg):
+    try:
+        return await exchange(panel.settings, msg.get("config"))
+    except ValueError as error:
+        raise PageError(str(error)) from None
 
 
 @command({vol.Required("type"): "dahoam/page/get", vol.Required("profile_id"): str})
@@ -464,6 +473,6 @@ async def async_register_page(hass):
     await panel_custom.async_register_panel(hass, frontend_url_path=URL_PATH, webcomponent_name="dahoam-panel",
                                             module_url=f"/dahoam/panel.js?v={VERSION}", require_admin=True,
                                             config={"version": VERSION})
-    for handler in (page_list, page_get, page_targets, page_card, page_card_delete, page_calendar, page_calendar_delete, page_calendar_default, page_birthday, page_birthday_preview, page_shopping,
+    for handler in (page_list, page_get, page_sip, page_targets, page_card, page_card_delete, page_calendar, page_calendar_delete, page_calendar_default, page_birthday, page_birthday_preview, page_shopping,
                     page_project, page_s7, page_account, page_inventory_approve):
         websocket_api.async_register_command(hass, handler)

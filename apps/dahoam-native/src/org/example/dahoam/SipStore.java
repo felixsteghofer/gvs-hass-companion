@@ -39,7 +39,40 @@ final class SipStore {
         return new SipPrefs(new JSONObject(new String(cipher.doFinal(java.util.Arrays.copyOfRange(all, 12, all.length)), "UTF-8")));
     }
 
+    private static String revision=java.util.UUID.randomUUID().toString();
+
+    JSONObject edit(JSONObject config) throws org.json.JSONException {
+        synchronized (SipStore.class) {
+            try {
+                SipPrefs prefs=load();
+                if (config!=null) {
+                    if (!revision.equals(config.optString("revision"))) return new JSONObject().put("error","changed");
+                    SipService service=SipService.instance;
+                    if (service!=null&&!service.key().isEmpty()) return new JSONObject().put("error","busy");
+                    prefs=SipEditor.apply(prefs,config);
+                    if (prefs.enabled()&&context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                            !=android.content.pm.PackageManager.PERMISSION_GRANTED) return new JSONObject().put("error","permission");
+                    save(prefs);
+                    SipService.sync(context);
+                }
+                return SipEditor.view(prefs,revision);
+            } catch (org.json.JSONException invalid) {
+                String code=invalid.getMessage();
+                return new JSONObject().put("error","password".equals(code)||"account".equals(code)?code:"invalid");
+            } catch (Exception failed) {
+                return new JSONObject().put("error","storage");
+            }
+        }
+    }
+
     void save(SipPrefs prefs) throws Exception {
+        synchronized (SipStore.class) {
+            persist(prefs);
+            revision=java.util.UUID.randomUUID().toString();
+        }
+    }
+
+    private void persist(SipPrefs prefs) throws Exception {
         Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.ENCRYPT_MODE, key());
         byte[] iv=cipher.getIV(), body=cipher.doFinal(prefs.data.toString().getBytes("UTF-8")), all=new byte[iv.length+body.length];

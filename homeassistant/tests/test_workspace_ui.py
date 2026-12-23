@@ -42,6 +42,6 @@ async def test_workspace_registers_editors_without_a_global_options_loader():
     assert manifest["domain"] == DOMAIN == "dahoam"  # Existing profile and entity identities survive branding.
     assert register.call_count == 2
     paths = hass.http.async_register_static_paths.call_args.args[0]
-    assert {p.url_path for p in paths} == {"/dahoam/mapping-workspace.js", "/dahoam/bell-workspace.js", "/dahoam/deployment-workspace.js", "/dahoam/ha-ui.js"}
+    assert {p.url_path for p in paths} == {"/dahoam/mapping-workspace.js", "/dahoam/bell-workspace.js", "/dahoam/sip-workspace.js", "/dahoam/deployment-workspace.js", "/dahoam/ha-ui.js"}
     # Versioned URLs make long-lived browser caching safe for every page load.
     assert all(p.cache_headers for p in paths)

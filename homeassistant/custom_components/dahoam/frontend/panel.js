@@ -2,10 +2,11 @@ import {confirmAction, nativeCards} from "./ha-ui.js?v=0.1.87";
 /* GVS Hass Companion panel page: overview, setup checklist and settings for one panel (admin only).
  * Route: /dahoam/<entry_id>/<tab>. Existing editors (mappings, doorbell, installer) are embedded. */
 const VERSION = new URL(import.meta.url).searchParams.get("v") || "dev";
-const TABS = [["overview", "Overview"], ["display", "Show on panel"], ["calendar", "Calendar"], ["shopping", "Shopping list"], ["knx", "KNX"], ["doorbell", "Doorbell"], ["maintenance", "Maintenance"]];
+const TABS = [["overview", "Overview"], ["display", "Show on panel"], ["calendar", "Calendar"], ["shopping", "Shopping list"], ["knx", "KNX"], ["doorbell", "Doorbell"], ["sip", "SIP"], ["maintenance", "Maintenance"]];
 const EDITORS = {
   knx: ["mapping-workspace.js", "dahoam-mapping-workspace"],
   doorbell: ["bell-workspace.js", "dahoam-bell-workspace"],
+  sip: ["sip-workspace.js", "dahoam-sip-workspace"],
   maintenance: ["deployment-workspace.js", "dahoam-deployment-workspace"],
 };
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -88,6 +89,11 @@ class DahoamPanel extends HTMLElement {
     const previousTab = this.tab;
     this.profile = profile; this.tab = TABS.some(([t]) => t === tab) ? tab : "overview";
     if (changed) { this.started = false; this.editors = {}; this.state = null; this.accountDraft = false; this.s7Draft = ""; this.draftTargets = null; this.editingCard = null; this.editingCalendar = null; this.targetError = ""; }
+    if (previousTab === "sip" && this.tab !== "sip") {
+      const root = this.tabPanel("sip");
+      if (root) { root.replaceChildren(); delete root.dataset.built; }
+      delete this.editors.sip;
+    }
     if (this.tab === "doorbell" && previousTab !== this.tab) this.editors.doorbell?.refreshTrigger();
     if (this._hass && !this.started) this.start(); else this.render();
   }
@@ -198,7 +204,7 @@ class DahoamPanel extends HTMLElement {
     conn.textContent = s.connected ? "Connected" : `Offline · last seen ${ago(s.last_seen)}`;
     conn.className = "pill " + (s.connected ? "ok" : "warn");
     ({overview: () => this.renderOverview(), display: () => this.renderDisplay(), calendar: () => this.renderCalendarTab(), shopping: () => this.renderShoppingTab(), knx: () => this.renderKnx(),
-      doorbell: () => this.renderEditorTab("doorbell"), maintenance: () => this.renderMaintenance()})[this.tab]();
+      doorbell: () => this.renderEditorTab("doorbell"), sip: () => this.renderEditorTab("sip"), maintenance: () => this.renderMaintenance()})[this.tab]();
     nativeCards(this.shadowRoot);
   }
   tabPanel(tab) { return this.shadowRoot.querySelector(`[data-panel="${tab}"]`); }

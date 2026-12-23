@@ -7,6 +7,9 @@ Release notes up to 0.1.44 are in [the integration README](homeassistant/README.
 
 ## Unreleased
 
+- A separate SIP tab in Home Assistant edits both server accounts and network
+  settings on a connected panel. Saved passwords stay encrypted on the panel.
+
 ## 0.1.87 — 2026-12-23
 
 _Panel app 0.1.87._
