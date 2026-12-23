@@ -67,6 +67,10 @@ async def main():
    hass.states.async_set('calendar.family','off',{'friendly_name':'Family','supported_features':7})
    hass.states.async_set('calendar.holidays','off',{'friendly_name':'Holidays','supported_features':0})
    # Synthetic to-do lists: one editable (create/delete/update), one read-only.
+   from homeassistant.core import SupportsResponse
+   async def groceries(call):
+    return {'todo.groceries': {'items': [{'uid':'1','summary':'Milk','status':'needs_action'}]}}
+   hass.services.async_register('todo','get_items',groceries,supports_response=SupportsResponse.ONLY)
    hass.states.async_set('todo.groceries','3',{'friendly_name':'Groceries','supported_features':7})
    hass.states.async_set('todo.readonly','0',{'friendly_name':'Read only','supported_features':0})
    await hass.async_start()
